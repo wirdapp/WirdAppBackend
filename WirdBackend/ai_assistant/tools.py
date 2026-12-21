@@ -1,5 +1,6 @@
 """
-The read-only analytics tools the assistant can call, wrapping admin_panel.stats_service.
+The tools the assistant can call: read-only analytics wrapping admin_panel.stats_service, a listing of the sections and
+criteria, and `propose_criteria`, which only dry-runs a proposal and keeps it for a human to apply (see proposals.py).
 The contest is passed by the service, never by the model, which only sets the arguments declared in the tool schema:
 they are cast and clamped here, failures become a short error for the model and results are capped in size.
 """
@@ -9,6 +10,8 @@ from dataclasses import dataclass
 from typing import Callable
 
 from admin_panel import stats_service
+from admin_panel.models import ContestCriterion, Section
+from ai_assistant import proposals
 from core import util_methods
 
 logger = logging.getLogger(__name__)
@@ -20,7 +23,11 @@ MAX_ARG_CHARS = 100
 
 
 class ToolError(Exception):
-    """A bad tool argument, its message is shown to the model"""
+    """A bad tool argument or a refused request, its message (and `details`) are shown to the model"""
+
+    def __init__(self, message, details=None):
+        super().__init__(message)
+        self.details = details or {}
 
 
 @dataclass(frozen=True)
@@ -30,6 +37,9 @@ class Tool:
     properties: dict  # JSON schema of the arguments, also used to validate and clamp them
     run: Callable  # run(contest, **arguments) -> JSON serialisable data
     required: tuple = ()
+    # a raw tool gets the arguments as the model sent them (nested items) and the state of the answer, which collects
+    # what it produces for the service: run(contest, state, arguments)
+    raw: bool = False
 
     def declaration(self):
         parameters = {"type": "object", "properties": self.properties}
@@ -51,6 +61,90 @@ def _list_members(contest, **arguments):
         row.pop("person_id", None)
         row["groups"] = [group["name"] for group in row["groups"]]
     return page
+
+
+def _list_sections_and_criteria(contest):
+    """Sections in display order with their criteria, compact so that big contests still fit in the result size cap"""
+    sections = list(Section.objects.filter(contest=contest).order_by("position", "id"))
+    by_section = {section.id: [] for section in sections}
+    for criterion in ContestCriterion.objects.filter(contest=contest).order_by("order_in_section", "label"):
+        row = {"id": str(criterion.id), "label": criterion.label, "resourcetype": type(criterion).__name__,
+               "points": criterion.points, "active": criterion.active, "visible": criterion.visible}
+        for field in proposals.TYPE_FIELDS[type(criterion)]:
+            value = getattr(criterion, field)
+            row[field] = [option["label"] for option in value] if field == "options" else value
+        by_section[criterion.section_id].append(row)
+    return {"sections": [{"id": str(section.id), "label": section.label, "position": section.position,
+                          "criteria": by_section[section.id]} for section in sections]}
+
+
+def _propose_criteria(contest, state, arguments):
+    """Dry-runs the proposal. A valid one is kept in `state` for the service to store, the contest is not changed"""
+    try:
+        proposal = proposals.validate_proposal(contest, arguments.get("summary"), arguments.get("items"))
+    except proposals.ProposalInvalid as error:
+        raise ToolError(error.message, {"item_errors": error.errors} if error.errors else None)
+    state["proposal"] = proposal  # a later valid proposal of the same answer replaces an earlier one
+    return {"valid": True, "items": len(proposal["items"]),
+            "sections_to_create": sorted({item["section"]["label"] for item in proposal["items"]
+                                          if item["section"]["id"] is None}),
+            "note": "Nothing was created. A proposal card is shown to the user, who must click Apply for the criteria "
+                    "to be created."}
+
+
+def _criterion_schema():
+    return {
+        "type": "object",
+        "properties": {
+            "resourcetype": {"type": "string", "enum": list(proposals.CRITERION_TYPES),
+                             "description": "NumberCriterion: a number the member enters, between lower_bound and "
+                                            "upper_bound. CheckboxCriterion: done or not done. RadioCriterion: pick "
+                                            "one option, exactly one is correct. MultiCheckboxCriterion: pick several "
+                                            "options, one or more are correct. UserInputCriterion: free text."},
+            "label": {"type": "string", "description": "Title shown to members, at most 128 characters."},
+            "description": {"type": "string", "description": "One sentence telling members what to record, at most "
+                                                              "256 characters. Never empty."},
+            "points": {"type": "integer",
+                       "description": "Points. NumberCriterion: per unit entered. CheckboxCriterion: when checked. "
+                                      "RadioCriterion: for the correct option. MultiCheckboxCriterion: per correct "
+                                      "option when partial_points, else all or nothing."},
+            "lower_bound": {"type": "integer",
+                            "description": "NumberCriterion only. Smallest allowed number, default 0."},
+            "upper_bound": {"type": "integer", "description": "NumberCriterion only. Largest allowed number, must be "
+                                                              "greater than lower_bound. Default 20."},
+            "checked_label": {"type": "string", "description": "CheckboxCriterion only. Text of the checked state, at "
+                                                               "most 15 characters (like Yes)."},
+            "unchecked_label": {"type": "string", "description": "CheckboxCriterion only. Text of the unchecked state, "
+                                                                 "at most 15 characters (like No)."},
+            "options": {"type": "array", "description": "RadioCriterion (2 to 12, exactly one correct) and "
+                                                        "MultiCheckboxCriterion (2 to 12, at least one correct).",
+                        "items": {"type": "object", "properties": {"label": {"type": "string"},
+                                                                    "is_correct": {"type": "boolean"}},
+                                  "required": ["label", "is_correct"]}},
+            "partial_points": {"type": "boolean", "description": "MultiCheckboxCriterion only. Points per correct "
+                                                                 "option instead of all or nothing. Default false."},
+            "allow_multiline": {"type": "boolean", "description": "UserInputCriterion only. Long text answers."},
+        },
+        "required": ["resourcetype", "label", "description", "points"],
+    }
+
+
+def _propose_properties():
+    return {
+        "summary": {"type": "string", "description": "One or two sentences describing the proposal, in the user's "
+                                                     "language."},
+        "items": {"type": "array", "description": f"1 to {proposals.MAX_ITEMS} criteria to create.", "items": {
+            "type": "object",
+            "properties": {
+                "section": {"type": "object",
+                            "description": "Where the criterion goes: the `id` of an existing section (from "
+                                           "list_sections_and_criteria), or a `label` to create a new section (items "
+                                           "with the same label share it).",
+                            "properties": {"id": {"type": "string"}, "label": {"type": "string"}}},
+                "criterion": _criterion_schema(),
+            },
+            "required": ["section", "criterion"]}},
+    }
 
 
 TOOLS = {tool.name: tool for tool in [
@@ -88,6 +182,17 @@ TOOLS = {tool.name: tool for tool in [
     Tool("get_countries_stats",
          "Participants and points per country (ISO 3166-1 alpha-2 code, null when unknown).",
          DATE_PROPERTIES, stats_service.countries_stats),
+    Tool("list_sections_and_criteria",
+         "The sections of the contest in order, each with its criteria (id, label, type, points, active/visible and "
+         "the type specific settings). Read-only. Call it before proposing criteria, to avoid duplicates and to reuse "
+         "existing sections.",
+         {}, _list_sections_and_criteria),
+    Tool("propose_criteria",
+         "Prepares a proposal of new criteria (and sections) for the user to review. It does NOT create anything: the "
+         "user must click Apply on the proposal card. The proposal is validated, errors are returned per item (index "
+         "starting at 0) so that you can fix them and call the tool again with all the items. A later valid call "
+         f"replaces the earlier proposal of the answer. At most {proposals.MAX_ITEMS} items per proposal.",
+         _propose_properties(), _propose_criteria, required=("summary", "items"), raw=True),
 ]}
 
 
@@ -123,10 +228,11 @@ def _capped(data):
             "partial_json": text[:MAX_TOOL_RESULT_CHARS]}
 
 
-def execute_tool(contest, name, arguments):
+def execute_tool(contest, name, arguments, state):
     """
     Runs a tool call of the model on the contest. Returns (response, trace): `response` is the dict sent back to the
     model ({"result": ...} or {"error": "..."}) and `trace` the compact record kept with the message.
+    `state` is a dict shared by the calls of one answer, the tools that produce something for the service put it there.
     """
     arguments = arguments if isinstance(arguments, dict) else {}
     trace = {"name": name, "args": {str(k): str(v)[:MAX_ARG_CHARS] for k, v in arguments.items()}, "ok": False}
@@ -134,9 +240,15 @@ def execute_tool(contest, name, arguments):
     if tool is None:
         return {"error": f"Unknown tool '{name}'. Available tools: {', '.join(TOOLS)}."}, trace
     try:
-        response = {"result": _capped(tool.run(contest, **_clean_arguments(tool, arguments)))}
+        if tool.raw:
+            result = tool.run(contest, state, arguments)
+        else:
+            result = tool.run(contest, **_clean_arguments(tool, arguments))
+        response = {"result": _capped(result)}
         trace["ok"] = True
-    except (ToolError, stats_service.StatsValueError, stats_service.StatsNotFound) as error:
+    except ToolError as error:
+        response = {"error": str(error), **error.details}
+    except (stats_service.StatsValueError, stats_service.StatsNotFound) as error:
         response = {"error": str(error)}
     except Exception:
         logger.exception("AI tool %s failed", name)
