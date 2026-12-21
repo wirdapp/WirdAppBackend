@@ -21,7 +21,6 @@ class Contest(models.Model):
     contest_id = models.CharField(unique=True, max_length=20, default="", validators=[MinLengthValidator(6)])
     name = models.CharField(max_length=128, validators=[MinLengthValidator(4)], default='')
     description = models.CharField(max_length=500, blank=True)
-    country = models.CharField(default="", max_length=128)  # deprecated and unused: member country lives on Person.country
     show_standings = models.BooleanField(default=True)
     announcements = models.JSONField(default=dict)
     readonly_mode = models.BooleanField(default=False, help_text=gettext('readonly_mode'))
