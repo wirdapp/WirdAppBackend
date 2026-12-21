@@ -54,17 +54,22 @@ assigned or skipped.
 
 ## AI assistant
 
-Contest owners and super admins can chat with a read-only analytics assistant (Gemini) at
+Contest owners and super admins can chat with a read-only analytics assistant (OpenAI) at
 `/admin_panel/<contest_id>/ai/`. It answers from the contest stats through function calling, the contest is always
 injected server side. The conversation is stored in the `ai_assistant` app, and the quota is counted from the stored
-user messages. Without `GEMINI_API_KEY` the chat answers 503 and `usage/` reports `enabled: false`.
+user messages. Without `OPENAI_API_KEY` the chat answers 503 and `usage/` reports `enabled: false`.
 
 | Env var | Purpose | Default |
 | --- | --- | --- |
-| `GEMINI_API_KEY` | Google AI Studio API key (keep it in the environment, never in git) | unset (feature disabled) |
-| `GEMINI_MODEL` | Gemini model used for the answers | `gemini-2.5-flash` |
+| `OPENAI_API_KEY` | OpenAI API key (keep it in the environment, never in git) | unset (feature disabled) |
+| `OPENAI_MODEL` | OpenAI model used for the answers (Chat Completions API) | `gpt-6-luna` |
 | `AI_DAILY_MESSAGE_LIMIT` | User messages allowed per contest per UTC day | `10` |
+| `AI_TIMEOUT_SECONDS` | Total time budget of one answer, all model rounds included | `25` |
 
-An answer must finish within `GEMINI_TIMEOUT_SECONDS` (25s, in the settings) because gunicorn kills workers after 30s.
-Only aggregated stats and member usernames, names, countries and group names are sent to Google, never emails or
-phone numbers.
+Keep `AI_TIMEOUT_SECONDS` below the gunicorn worker timeout (30s in `gunicorn_prod.py`, sync workers), otherwise gunicorn
+kills the worker before the answer is given up. A failed or timed out answer is not counted in the daily quota.
+
+Privacy: the usernames, first and last names, country codes, points and group and criterion labels of the contest members
+are sent to OpenAI to answer a question, never emails, phone numbers, IP addresses or photos. Requests are sent with
+`store=False`, and OpenAI's own API data retention policy applies to them. Use `OPENAI_BASE_URL` (read by the OpenAI
+SDK) to send the requests to another OpenAI compatible endpoint.

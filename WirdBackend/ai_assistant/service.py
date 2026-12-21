@@ -12,7 +12,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext
 
-from ai_assistant import gemini_client, tools
+from ai_assistant import llm_client, tools
 from ai_assistant.models import AIChatMessage
 from core.models import Contest
 
@@ -46,11 +46,11 @@ class QuotaExceeded(Exception):
 
 
 class NotConfigured(Exception):
-    """There is no GEMINI_API_KEY"""
+    """There is no OPENAI_API_KEY"""
 
 
 class AssistantUnavailable(Exception):
-    """Gemini failed or timed out"""
+    """The model request failed or timed out"""
 
 
 def _utc_day_start():
@@ -67,7 +67,7 @@ def usage(contest):
     limit = settings.AI_DAILY_MESSAGE_LIMIT
     return {"used": used, "limit": limit, "remaining": max(limit - used, 0),
             "resets_at": (day_start + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "enabled": bool(settings.GEMINI_API_KEY)}
+            "enabled": bool(settings.OPENAI_API_KEY)}
 
 
 def reserve_message(contest, person, text):
@@ -84,12 +84,12 @@ def reserve_message(contest, person, text):
 
 
 def _history(contest):
-    """The last messages of the thread as model contents, starting with a user message"""
+    """The last messages of the thread as chat messages, starting with a user message"""
     latest = AIChatMessage.objects.filter(contest=contest).order_by("-created_at", "-id")
     messages = list(latest[:settings.AI_HISTORY_MESSAGES])[::-1]
     while messages and messages[0].role != AIChatMessage.Role.USER:
         messages.pop(0)
-    return [gemini_client.text_content("user" if message.role == AIChatMessage.Role.USER else "model", message.content)
+    return [llm_client.text_message("user" if message.role == AIChatMessage.Role.USER else "assistant", message.content)
             for message in messages]
 
 
@@ -98,16 +98,16 @@ def _system_prompt(contest):
                                 start_date=contest.start_date.isoformat(), end_date=contest.end_date.isoformat())
 
 
-def _run_model(contest, contents):
+def _run_model(contest, messages):
     """Lets the model call the tools for at most AI_MAX_TOOL_ITERATIONS rounds. Returns (answer, tool call trace)"""
     prompt, declarations, trace = _system_prompt(contest), tools.declarations(), []
-    deadline = time.monotonic() + settings.GEMINI_TIMEOUT_SECONDS
+    deadline = time.monotonic() + settings.AI_TIMEOUT_SECONDS
 
     def generate(allow_tools):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            raise gemini_client.GeminiError("the time budget of the answer is used up")
-        return gemini_client.generate(prompt, contents, declarations, allow_tools=allow_tools, timeout_seconds=remaining)
+            raise llm_client.LLMError("the time budget of the answer is used up")
+        return llm_client.generate(prompt, messages, declarations, allow_tools=allow_tools, timeout_seconds=remaining)
 
     for _ in range(settings.AI_MAX_TOOL_ITERATIONS):
         turn = generate(allow_tools=True)
@@ -115,11 +115,14 @@ def _run_model(contest, contents):
             return turn.text, trace
         results = []
         for call in turn.tool_calls:
-            response, entry = tools.execute_tool(contest, call.name, call.args)
+            if call.error:  # malformed arguments: tell the model instead of running the tool
+                response, entry = {"error": call.error}, {"name": call.name, "args": {}, "ok": False}
+            else:
+                response, entry = tools.execute_tool(contest, call.name, call.args)
             trace.append(entry)
             results.append((call, response))
-        contents.append(turn.content)
-        contents.append(gemini_client.tool_results_content(results))
+        messages.append(turn.message)
+        messages.extend(llm_client.tool_results_messages(results))
     # too many rounds: make the model answer with what it already has
     turn = generate(allow_tools=False)
     return turn.text or gettext("I could not finish the analysis. Please ask a more specific question."), trace
@@ -127,17 +130,17 @@ def _run_model(contest, contents):
 
 def chat(contest, person, text):
     """Answers a message of `person`. Returns (user message, assistant message)."""
-    if not settings.GEMINI_API_KEY:
+    if not settings.OPENAI_API_KEY:
         raise NotConfigured()
     user_message = reserve_message(contest, person, text)
     try:
-        # the model is called outside of any transaction: nothing is locked while we wait for Google
+        # the model is called outside of any transaction: nothing is locked while we wait for OpenAI
         answer, trace = _run_model(contest, _history(contest))
         assistant_message = AIChatMessage.objects.create(contest=contest, role=AIChatMessage.Role.ASSISTANT,
                                                          content=answer, tool_calls=trace)
     except BaseException as error:  # BaseException: a worker stopped by gunicorn (SystemExit) refunds as well
         user_message.delete()  # refund the reserved slot
-        if isinstance(error, gemini_client.GeminiError):
+        if isinstance(error, llm_client.LLMError):
             raise AssistantUnavailable() from error
         raise
     return user_message, assistant_message

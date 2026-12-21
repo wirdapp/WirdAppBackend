@@ -296,11 +296,12 @@ FIREBASE_CREDENTIALS_PATH = os.environ.get('FIREBASE_CREDENTIALS_PATH', 'firebas
 GEO_COUNTRY_HEADER = os.environ.get('GEO_COUNTRY_HEADER', 'CF-IPCountry')
 GEOIP_DB_PATH = os.environ.get('GEOIP_DB_PATH', os.path.join(BASE_DIR, 'geoip', 'GeoLite2-Country.mmdb'))
 
-# AI chat assistant (Gemini). Without GEMINI_API_KEY the endpoints answer 503 and the usage reports enabled=false
-GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
-GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-2.5-flash')
-# Total time budget of one answer (all Gemini rounds), it has to stay below gunicorn's 30s worker timeout
-GEMINI_TIMEOUT_SECONDS = 25
+# AI chat assistant (OpenAI). Without OPENAI_API_KEY the endpoints answer 503 and the usage reports enabled=false.
+# The openai SDK also reads OPENAI_BASE_URL from the environment.
+OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY', '')
+OPENAI_MODEL = os.environ.get('OPENAI_MODEL', 'gpt-6-luna')
+# Total time budget of one answer (all model rounds), it has to stay below gunicorn's 30s worker timeout
+AI_TIMEOUT_SECONDS = int(os.environ.get('AI_TIMEOUT_SECONDS', 25))
 AI_DAILY_MESSAGE_LIMIT = int(os.environ.get('AI_DAILY_MESSAGE_LIMIT', 10))  # user messages per contest per UTC day
 AI_MAX_TOOL_ITERATIONS = 5  # tool call rounds per answer
 AI_MAX_MESSAGE_CHARS = 2000

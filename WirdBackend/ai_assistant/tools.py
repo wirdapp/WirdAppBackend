@@ -37,8 +37,8 @@ class Tool:
 
     def declaration(self):
         return {"name": self.name, "description": self.description,
-                "parameters_json_schema": {"type": "object", "properties": self.properties,
-                                           "required": list(self.required)}}
+                "parameters": {"type": "object", "properties": self.properties,
+                                      "required": list(self.required)}}
 
 
 def _date_property(what):
