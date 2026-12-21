@@ -2,6 +2,9 @@ from .settings import *
 
 DEBUG = False
 
+# Required in production: fail fast instead of falling back to the base default
+SECRET_KEY = os.environ["SECRET_KEY"]
+
 ALLOWED_HOSTS = ["localhost", '0.0.0.0', 'api.wird.app', "admin.wird.app", "wird.app"]
 
 TRUSTED_ORIGINS = [
