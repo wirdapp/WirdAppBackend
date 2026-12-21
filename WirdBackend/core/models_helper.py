@@ -1,4 +1,4 @@
-from django.db.models import Sum
+from django.db.models import Sum, Q
 
 from admin_panel.models import Group, ContestPersonGroup
 from core import util_methods
@@ -44,10 +44,14 @@ def get_person_points_by_criterion(contest_person):
             .values('contest_criterion__id', 'contest_criterion__label', 'point_total'))
 
 
-def get_leaderboard(contest):
+def get_leaderboard(contest, start_date=None, end_date=None):
+    # optional inclusive date range, all points are counted when it is not given
+    points_in_range = None
+    if start_date and end_date:
+        points_in_range = Q(contest_person_points__record_date__range=(start_date, end_date))
     return (ContestPerson.objects
             .filter(contest=contest, contest_role=ContestPerson.ContestRole.MEMBER)
-            .annotate(total_points=Sum('contest_person_points__point_total'))
+            .annotate(total_points=Sum('contest_person_points__point_total', filter=points_in_range))
             .filter(total_points__gt=0)
             .order_by("-total_points"))
 
