@@ -8,7 +8,7 @@ services:
       - /var/www/html/wird_dev/static:/home/app/web/staticfiles
       - /var/www/html/wird_dev/media:/home/app/web/mediafiles
       - ./firebase-credentials.json:/home/app/web/firebase-credentials.json:ro
-      - geoip_data:/home/app/web/geoip
+      - ${GEOIP_HOST_DIR:-./geoip}:/home/app/web/geoip:ro
     ports:
       - "8300:8000"
     env_file:
@@ -31,7 +31,6 @@ services:
     command: python manage.py qcluster
     volumes:
       - ./firebase-credentials.json:/home/app/web/firebase-credentials.json:ro
-      - geoip_data:/home/app/web/geoip
     env_file:
       - backend_vars.env
     depends_on:
@@ -60,7 +59,6 @@ services:
 
 volumes:
   db_data:
-  geoip_data:
 
 networks:
   network:
