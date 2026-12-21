@@ -80,8 +80,14 @@ def _list_sections_and_criteria(contest):
 
 def _propose_criteria(contest, state, arguments):
     """Dry-runs the proposal. A valid one is kept in `state` for the service to store, the contest is not changed"""
+    items = arguments.get("items")
+    if isinstance(items, str):  # a model sometimes sends a nested array as a JSON encoded string
+        try:
+            items = json.loads(items)
+        except ValueError:
+            pass
     try:
-        proposal = proposals.validate_proposal(contest, arguments.get("summary"), arguments.get("items"))
+        proposal = proposals.validate_proposal(contest, arguments.get("summary"), items)
     except proposals.ProposalInvalid as error:
         raise ToolError(error.message, {"item_errors": error.errors} if error.errors else None)
     state["proposal"] = proposal  # a later valid proposal of the same answer replaces an earlier one
