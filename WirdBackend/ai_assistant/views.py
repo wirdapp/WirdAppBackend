@@ -97,10 +97,8 @@ class AIProposalView(AIView):
 
 
 class AIProposalApplyView(AIProposalView):
-    """
-    Creates the sections and criteria of a pending proposal in one transaction. Applying twice is harmless (the stored
-    result is returned), a dismissed proposal can not be applied. It does not use the AI quota.
-    """
+    """Creates the sections and criteria of a pending proposal in one transaction. Applying twice returns the stored
+    result, a dismissed proposal can not be applied, the AI quota is not used."""
 
     def resolve(self, request, contest, message):
         proposal = message.proposal

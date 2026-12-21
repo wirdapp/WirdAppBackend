@@ -1,18 +1,9 @@
 """
-Contest criteria proposed by the AI assistant, and the human approved application of such a proposal.
-
-The assistant never writes to the contest. Its `propose_criteria` tool only calls `validate_proposal`, which dry-runs the
-items through the SAME serializers the criteria and sections endpoints use (inside a transaction that is rolled back) and
-returns a normalized proposal that is stored on the assistant message. When a contest admin clicks Apply, `apply_proposal`
-runs the very same code again, this time committed, in one transaction: either every section and criterion is created or
-nothing is. The contest may have changed since the proposal was made, so everything is validated again at apply time.
-
-A proposal looks like (see the contract of the feature for real examples):
-    {"status": "pending" | "applied" | "dismissed", "summary": str,
-     "items": [{"section": {"id": uuid | None, "label": str}, "criterion": {resourcetype, label, description, points,
-                ...fields of the type}}],
-     "result": None | {"created": [...], "sections_created": [...], "applied_at": iso, "applied_by": username}}
-`order_in_section` and the position of new sections are not part of a proposal: they are appended at apply time.
+Criteria proposed by the AI assistant. `validate_proposal` dry-runs the items through the serializers of the criteria
+and sections endpoints (rolled back) and returns the proposal stored on the assistant message, `apply_proposal` runs the
+same code committed, all or nothing, when an admin clicks Apply (everything is validated again then).
+A proposal: {"status": pending|applied|dismissed, "summary", "items": [{"section": {"id" | None, "label"}, "criterion":
+{resourcetype, label, description, points, ...}}], "result": None | {"created", "sections_created", ...}}
 """
 import uuid
 
@@ -24,13 +15,13 @@ from django.utils.translation import gettext
 from admin_panel.models import (CheckboxCriterion, ContestCriterion, MultiCheckboxCriterion, NumberCriterion,
                                 RadioCriterion, Section, UserInputCriterion)
 from admin_panel.serializers import ContestPolymorphicCriterionSerializer, SectionSerializer
+from core import util_methods
 from core.models import Contest
 
 MAX_ITEMS = 20
 MAX_SUMMARY_CHARS = 300
 MAX_OPTIONS = 12
 MAX_OPTION_LABEL_CHARS = 100
-MAX_SECTION_LABEL_CHARS = 120
 
 PENDING, APPLIED, DISMISSED = "pending", "applied", "dismissed"
 
@@ -43,12 +34,12 @@ TYPE_FIELDS = {
     RadioCriterion: ("options",),
     UserInputCriterion: ("allow_multiline",),
 }
-# the resourcetype strings of the serializers (rest_polymorphic uses the model's object name)
-CRITERION_TYPES = {model._meta.object_name: model for model in TYPE_FIELDS}
+# the resourcetype strings of the serializers (rest_polymorphic uses the model's class name)
+CRITERION_TYPES = {model.__name__: model for model in TYPE_FIELDS}
 
 
 class ProposalInvalid(Exception):
-    """`message` is for the model / the admin, `errors` the per item errors: [{"index": 0, "errors": {field: [text]}}]"""
+    """`message` is for the model / the admin, `errors` the per item ones: [{"index": 0, "errors": {field: [text]}}]"""
 
     def __init__(self, message, errors=None):
         super().__init__(message)
@@ -57,10 +48,8 @@ class ProposalInvalid(Exception):
 
 
 class _ContestRequest:
-    """
-    The criteria serializers find the contest through `context["request"]` (util_methods.get_current_contest reads the
-    `contest_id` url kwarg of the request). The proposals have no http request of their own, this is a minimal stand-in.
-    """
+    """The criteria serializers find the contest through `context["request"]` (util_methods.get_current_contest reads
+    its `contest_id` url kwarg): a minimal stand-in for the request that proposals do not have."""
 
     def __init__(self, contest):
         self.kwargs = {"contest_id": contest.id}
@@ -75,17 +64,6 @@ def _plain(errors):
     return str(errors)
 
 
-def _as_int(value):
-    try:
-        return int(float(value))
-    except (TypeError, ValueError):
-        return None
-
-
-# ---------------------------------------------------------------------------------------------------------------------
-# the shape of what the model sends: cleaned without touching the database, everything else is left to the serializers
-# ---------------------------------------------------------------------------------------------------------------------
-
 def _normalize_section_ref(raw):
     """Returns ({"id": str | None, "label": str | None}, errors)"""
     if not isinstance(raw, dict):
@@ -99,10 +77,7 @@ def _normalize_section_ref(raw):
                                   "or give a section `label` instead")]
     if not isinstance(label, str) or not label.strip():
         return None, [gettext("section needs the `id` of an existing section or a `label` for a new one")]
-    label = label.strip()
-    if len(label) > MAX_SECTION_LABEL_CHARS:
-        return None, [gettext("section.label must be at most %(max)d characters") % {"max": MAX_SECTION_LABEL_CHARS}]
-    return {"id": None, "label": label}, []
+    return {"id": None, "label": label.strip()}, []
 
 
 def _normalize_options(options, resource_type):
@@ -140,7 +115,8 @@ def _normalize_criterion(raw):
     wanted = raw.get("resourcetype")
     resource_type = next((name for name in CRITERION_TYPES if str(wanted).lower() == name.lower()), None)
     if resource_type is None:
-        return None, {"resourcetype": [gettext("must be one of: %(choices)s") % {"choices": ", ".join(CRITERION_TYPES)}]}
+        choices = ", ".join(CRITERION_TYPES)
+        return None, {"resourcetype": [gettext("must be one of: %(choices)s") % {"choices": choices}]}
     allowed = COMMON_FIELDS + TYPE_FIELDS[CRITERION_TYPES[resource_type]]
     unknown = sorted(str(key) for key in raw if key not in allowed)
     if unknown:
@@ -154,7 +130,7 @@ def _normalize_criterion(raw):
         if option_errors:
             errors["options"] = option_errors
     if resource_type == "NumberCriterion":
-        lower, upper = _as_int(raw.get("lower_bound", 0)), _as_int(raw.get("upper_bound", 20))
+        lower, upper = util_methods.to_int(raw.get("lower_bound", 0)), util_methods.to_int(raw.get("upper_bound", 20))
         if lower is not None and upper is not None and upper <= lower:
             errors["upper_bound"] = [gettext("upper_bound must be greater than lower_bound")]
     return payload, errors
@@ -170,7 +146,8 @@ def _normalize_items(raw_items):
     items, errors = [], []
     for index, raw in enumerate(raw_items):
         if not isinstance(raw, dict):
-            errors.append({"index": index, "errors": {"item": [gettext("must be an object with section and criterion")]}})
+            errors.append({"index": index,
+                           "errors": {"item": [gettext("must be an object with section and criterion")]}})
             continue
         section, section_errors = _normalize_section_ref(raw.get("section"))
         criterion, criterion_errors = _normalize_criterion(raw.get("criterion"))
@@ -182,28 +159,19 @@ def _normalize_items(raw_items):
     return items, errors
 
 
-# ---------------------------------------------------------------------------------------------------------------------
-# the dry run and the application: one code path, committed or not
-# ---------------------------------------------------------------------------------------------------------------------
-
 def _stored_criterion(instance):
-    """
-    The complete create payload of a saved criterion (defaults made explicit, no section nor order). Blank texts (the
-    default of the checkbox labels) are left out: the serializer takes an omitted text but refuses a blank one, and the
-    stored payload must be accepted again when it is applied.
-    """
+    """The create payload of a saved criterion (defaults made explicit, no section nor order). Blank texts are left
+    out: the serializer takes an omitted text but refuses a blank one, and the payload must be valid when applied."""
     fields = COMMON_FIELDS + TYPE_FIELDS[type(instance)]
     values = {field: getattr(instance, field) for field in fields if field != "resourcetype"}
     values = {field: value for field, value in values.items() if value != ""}
-    return {"resourcetype": type(instance)._meta.object_name, **values}
+    return {"resourcetype": type(instance).__name__, **values}
 
 
 def _materialize(contest, items, commit):
-    """
-    Creates the sections and criteria of the (index, item) pairs with the real serializers, appended at the end of the
-    contest like the frontend does (sections.length / criteria.length), in a transaction that is kept only when
-    `commit` is true and nothing failed. Returns (created, sections_created, resolved items, errors).
-    """
+    """Creates the sections and criteria of the (index, item) pairs with the real serializers, appended at the end of
+    the contest like the frontend does, in a transaction kept only when `commit` is true and nothing failed.
+    Returns (created, sections_created, resolved items, errors)."""
     context = {"request": _ContestRequest(contest)}
     created, sections_created, resolved, errors = [], [], [], []
     with transaction.atomic():
@@ -248,7 +216,7 @@ def _materialize(contest, items, commit):
             instance = serializer.save()
             next_order[section.id] += 1
             created.append({"criterion_id": str(instance.id), "section_id": str(section.id), "label": instance.label,
-                            "resourcetype": type(instance)._meta.object_name})
+                            "resourcetype": type(instance).__name__})
             resolved.append({"section": {"id": None if section.id in new_sections else str(section.id),
                                          "label": section.label},
                              "criterion": _stored_criterion(instance)})
@@ -258,10 +226,8 @@ def _materialize(contest, items, commit):
 
 
 def validate_proposal(contest, summary, raw_items):
-    """
-    Dry-runs what the model proposes. Returns the normalized pending proposal or raises ProposalInvalid with the errors
-    of every item, so that the model can fix them all at once. Nothing is written.
-    """
+    """Dry-runs what the model proposes, nothing is written. Returns the normalized pending proposal or raises
+    ProposalInvalid with the errors of every item, so that the model can fix them all at once."""
     items, errors = _normalize_items(raw_items)
     _, _, resolved, dry_run_errors = _materialize(contest, items, commit=False)
     errors = sorted(errors + dry_run_errors, key=lambda error: error["index"])
@@ -273,11 +239,9 @@ def validate_proposal(contest, summary, raw_items):
 
 
 def apply_proposal(contest, message, person):
-    """
-    Creates what a pending proposal describes, all or nothing. The caller holds the lock of the message row and has
-    checked that it is pending. Raises ProposalInvalid (nothing is created) when the contest changed in a way that makes
-    an item invalid. Returns the updated proposal, already stored on the message.
-    """
+    """Creates what a pending proposal describes, all or nothing. The caller holds the lock of the message row and has
+    checked that it is pending. Raises ProposalInvalid (nothing is created) when the contest changed since, returns the
+    updated proposal, already stored on the message."""
     proposal = message.proposal
     items = list(enumerate(proposal["items"]))
     created, sections_created, _, errors = _materialize(contest, items, commit=True)
@@ -286,7 +250,7 @@ def apply_proposal(contest, message, person):
                                       "assistant for a new one"), errors)
     proposal = {**proposal, "status": APPLIED,
                 "result": {"created": created, "sections_created": sections_created,
-                           "applied_at": timezone.now().strftime("%Y-%m-%dT%H:%M:%SZ"),
+                           "applied_at": util_methods.utc_iso(timezone.now()),
                            "applied_by": person.username}}
     message.proposal = proposal
     message.save(update_fields=["proposal"])
