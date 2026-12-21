@@ -300,6 +300,8 @@ GEOIP_DB_PATH = os.environ.get('GEOIP_DB_PATH', os.path.join(BASE_DIR, 'geoip', 
 # The openai SDK also reads OPENAI_BASE_URL from the environment.
 OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY', '')
 OPENAI_MODEL = os.environ.get('OPENAI_MODEL', 'gpt-6-luna')
+# gpt-6-luna rejects function tools on Chat Completions unless this is 'none'. Empty: not sent (models without reasoning)
+OPENAI_REASONING_EFFORT = os.environ.get('OPENAI_REASONING_EFFORT', 'none')
 # Total time budget of one answer (all model rounds), it has to stay below gunicorn's 30s worker timeout
 AI_TIMEOUT_SECONDS = int(os.environ.get('AI_TIMEOUT_SECONDS', 25))
 AI_DAILY_MESSAGE_LIMIT = int(os.environ.get('AI_DAILY_MESSAGE_LIMIT', 10))  # user messages per contest per UTC day

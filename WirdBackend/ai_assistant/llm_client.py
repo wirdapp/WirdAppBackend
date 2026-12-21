@@ -77,6 +77,7 @@ def generate(system_prompt, messages, tools, allow_tools=True, timeout_seconds=N
     Any failure of the request, or an answer without text nor tool call, is raised as LLMError.
     """
     timeout_seconds = timeout_seconds or settings.AI_TIMEOUT_SECONDS
+    options = {"reasoning_effort": settings.OPENAI_REASONING_EFFORT} if settings.OPENAI_REASONING_EFFORT else {}
     try:
         response = _client(settings.OPENAI_API_KEY).chat.completions.create(
             model=settings.OPENAI_MODEL,
@@ -84,7 +85,8 @@ def generate(system_prompt, messages, tools, allow_tools=True, timeout_seconds=N
             tools=[{"type": "function", "function": tool} for tool in tools],
             tool_choice="auto" if allow_tools else "none",
             store=False,
-            timeout=max(float(timeout_seconds), 1.0))
+            timeout=max(float(timeout_seconds), 1.0),
+            **options)
     except Exception as error:  # the SDK raises its own OpenAIError family, anything else is just as fatal
         logger.warning("OpenAI request failed: %s", _describe(error))
         raise LLMError(type(error).__name__) from None

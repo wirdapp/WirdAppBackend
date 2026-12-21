@@ -63,6 +63,7 @@ user messages. Without `OPENAI_API_KEY` the chat answers 503 and `usage/` report
 | --- | --- | --- |
 | `OPENAI_API_KEY` | OpenAI API key (keep it in the environment, never in git) | unset (feature disabled) |
 | `OPENAI_MODEL` | OpenAI model used for the answers (Chat Completions API) | `gpt-6-luna` |
+| `OPENAI_REASONING_EFFORT` | `reasoning_effort` sent with each request: `gpt-6-luna` accepts function tools on Chat Completions only with `none`. Set it empty (not sent) for a model without reasoning support, such as `gpt-4o` | `none` |
 | `AI_DAILY_MESSAGE_LIMIT` | User messages allowed per contest per UTC day | `10` |
 | `AI_TIMEOUT_SECONDS` | Total time budget of one answer, all model rounds included | `25` |
 
