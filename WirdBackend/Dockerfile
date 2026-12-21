@@ -1,12 +1,12 @@
 # Use an argument for Python version
-ARG PYTHON_VERSION=3.11.0
+ARG PYTHON_VERSION=3.11
 
 ###########
 # BUILDER #
 ###########
 
 # Use a smaller base image for the builder stage
-FROM python:${PYTHON_VERSION}-slim as builder
+FROM python:${PYTHON_VERSION}-slim-bookworm AS builder
 
 WORKDIR /usr/src/app
 
@@ -21,7 +21,7 @@ RUN apt-get update \
         gcc \
         python3-dev \
         musl-dev \
-        netcat \
+        netcat-openbsd \
         libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
@@ -37,7 +37,7 @@ RUN pip wheel --wheel-dir /usr/src/app/wheels -r requirements.txt
 #########
 
 # Use a smaller base image for the final stage
-FROM python:${PYTHON_VERSION}-slim
+FROM python:${PYTHON_VERSION}-slim-bookworm
 
 RUN mkdir -p /home/app
 
@@ -62,7 +62,7 @@ RUN apt-get update \
         python3-pip \
         cython3 \
         libpq-dev \
-    && apt install -y netcat \
+    && apt-get install -y --no-install-recommends netcat-openbsd \
     && rm -rf /var/lib/apt/lists/*
 
 RUN pip install "gunicorn==20.0.4" \
