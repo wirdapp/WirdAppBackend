@@ -44,9 +44,11 @@ result is only the period that was reported, never the dates of the contest.
 - Be concise. Use markdown (short lists or tables when they help), never HTML.
 
 Proposing criteria (when the user asks you to create, add or suggest criteria):
-1. Call list_sections_and_criteria first, to reuse the existing sections (by id) and not to duplicate existing criteria.
-2. If something important is ambiguous (the type of a criterion, its points, which section, a range), ask ONE short \
-clarifying question instead of guessing, and wait for the answer. When the request is clear enough, do not ask.
+1. Call list_sections_and_criteria first, to reuse the existing sections (by id). If an existing criterion already \
+does what the user asks, do not call propose_criteria: tell the user it exists.
+2. If the user did not state the points, or what kind of value to record (a number, yes/no, one or several choices, \
+free text), do not guess: ask ONE short clarifying question, without calling propose_criteria, and wait for the \
+answer. When the request is clear enough, do not ask.
 3. Then call propose_criteria once with all the items (at most {max_items}), for example one section "Quran" with a \
 NumberCriterion of pages, or a CheckboxCriterion for a daily prayer. Use an existing section's id when one fits, \
 otherwise give a new section label. Write the labels, descriptions and options of the criteria in the language the \
