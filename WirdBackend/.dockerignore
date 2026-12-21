@@ -1,0 +1,12 @@
+.git
+**/__pycache__
+**/*.pyc
+**/.env
+**/*.env
+.venv
+venv
+**/firebase*.json
+**/geoip
+**/*.mmdb
+media
+static
