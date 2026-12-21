@@ -25,6 +25,18 @@ def parse_positive_int(value, maximum=None, clamp=False):
     return min(number, maximum or number)
 
 
+def to_int(value):
+    """int(float(value)) so that 3, "3" and 3.0 are all accepted, None when it is not a finite number"""
+    try:
+        return int(float(value))
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def utc_iso(value):
+    return value.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def get_username(request):
     return request.user.username
 

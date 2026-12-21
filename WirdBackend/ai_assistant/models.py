@@ -17,8 +17,8 @@ class AIChatMessage(models.Model):
     role = models.CharField(max_length=9, choices=Role.choices)
     content = models.TextField()
     tool_calls = models.JSONField(default=list, blank=True)  # [{"name": ..., "args": {...}, "ok": bool}], for debugging
-    proposal = models.JSONField(null=True, blank=True)  # reserved for the actions the assistant will propose
-    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    proposal = models.JSONField(null=True, blank=True)  # structured proposal of an assistant message, null when none
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         indexes = [models.Index(fields=['contest', 'created_at'])]

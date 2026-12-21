@@ -2,7 +2,6 @@
 The AI chat flow: reserve a slot of the daily quota, build the context, run the model/tool loop, store the answer.
 Nothing in here knows about requests or DRF: the views translate QuotaExceeded, NotConfigured and AssistantUnavailable.
 """
-import logging
 import time
 from datetime import timedelta, timezone as dt_timezone
 
@@ -14,9 +13,11 @@ from django.utils.translation import gettext
 
 from ai_assistant import llm_client, tools
 from ai_assistant.models import AIChatMessage
+from core import util_methods
 from core.models import Contest
 
-logger = logging.getLogger(__name__)
+MAX_TOOL_ITERATIONS = 5  # model rounds with tool calls per answer
+HISTORY_MESSAGES = 20  # last messages of the contest thread sent as context
 
 SYSTEM_PROMPT = """\
 You are the analytics assistant of the contest "{contest_name}" on the Wird platform. You help the contest owner and \
@@ -66,15 +67,13 @@ def usage(contest):
                                             created_at__gte=day_start).count()
     limit = settings.AI_DAILY_MESSAGE_LIMIT
     return {"used": used, "limit": limit, "remaining": max(limit - used, 0),
-            "resets_at": (day_start + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "resets_at": util_methods.utc_iso(day_start + timedelta(days=1)),
             "enabled": bool(settings.OPENAI_API_KEY)}
 
 
 def reserve_message(contest, person, text):
-    """
-    Counts and stores the user message in one short transaction holding the contest row lock, so concurrent requests
-    cannot both take the last slot. The stored message is the reservation: it is deleted if the answer fails.
-    """
+    """Counts and stores the user message in one short transaction holding the contest row lock, so that concurrent
+    requests cannot both take the last slot. The stored message is the reservation, deleted if the answer fails."""
     with transaction.atomic():
         Contest.objects.select_for_update().get(pk=contest.pk)
         current = usage(contest)
@@ -86,7 +85,7 @@ def reserve_message(contest, person, text):
 def _history(contest):
     """The last messages of the thread as chat messages, starting with a user message"""
     latest = AIChatMessage.objects.filter(contest=contest).order_by("-created_at", "-id")
-    messages = list(latest[:settings.AI_HISTORY_MESSAGES])[::-1]
+    messages = list(latest[:HISTORY_MESSAGES])[::-1]
     while messages and messages[0].role != AIChatMessage.Role.USER:
         messages.pop(0)
     return [llm_client.text_message("user" if message.role == AIChatMessage.Role.USER else "assistant", message.content)
@@ -99,7 +98,7 @@ def _system_prompt(contest):
 
 
 def _run_model(contest, messages):
-    """Lets the model call the tools for at most AI_MAX_TOOL_ITERATIONS rounds. Returns (answer, tool call trace)"""
+    """Lets the model call the tools for at most MAX_TOOL_ITERATIONS rounds. Returns (answer, tool call trace)"""
     prompt, declarations, trace = _system_prompt(contest), tools.declarations(), []
     deadline = time.monotonic() + settings.AI_TIMEOUT_SECONDS
 
@@ -109,7 +108,7 @@ def _run_model(contest, messages):
             raise llm_client.LLMError("the time budget of the answer is used up")
         return llm_client.generate(prompt, messages, declarations, allow_tools=allow_tools, timeout_seconds=remaining)
 
-    for _ in range(settings.AI_MAX_TOOL_ITERATIONS):
+    for _ in range(MAX_TOOL_ITERATIONS):
         turn = generate(allow_tools=True)
         if not turn.tool_calls:
             return turn.text, trace

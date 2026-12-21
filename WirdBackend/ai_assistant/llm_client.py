@@ -1,14 +1,10 @@
 """
-Thin wrapper over the official openai SDK: one Chat Completions request (a "turn") per call. The tool loop lives in
-service.py so that the number of rounds and the contest the tools run against stay under our control (we execute the
-tool calls ourselves), and tests replace `generate` or point OPENAI_BASE_URL (read by the SDK) to a fake server.
-
-Chat Completions is stateless: every request carries the whole conversation, and `store=False` asks OpenAI not to keep
-the completion. A tool round is replayed as an assistant message with `tool_calls` followed by one `tool` message per call.
+One Chat Completions request (a "turn") per call to the openai SDK, the tool loop lives in service.py. The API is
+stateless: every request carries the whole conversation (`store=False`), a tool round being an assistant message with
+`tool_calls` followed by one `tool` message per call. The SDK reads OPENAI_BASE_URL, point it to a fake server offline.
 """
 import json
 import logging
-import os
 import re
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -53,29 +49,17 @@ def tool_results_messages(results):
 
 
 @lru_cache(maxsize=1)
-def _client(api_key, base_url):
-    # no SDK retries: a failed request is refunded and the user simply asks again, retrying would eat the time budget.
-    # base_url (None: the SDK default) is part of the cache key so that a changed key or endpoint gets a new client.
-    return openai.OpenAI(api_key=api_key, base_url=base_url, max_retries=0)
-
-
-def _safe_message(error):
-    """A short single-line description of an error for the logs, with anything that looks like an API key removed"""
-    text = " ".join(str(error).split())
-    key = settings.OPENAI_API_KEY
-    if key:
-        text = text.replace(key, "***")
-    text = re.sub(r"sk-[A-Za-z0-9_\-*.]+", "sk-***", text)
-    return text[:MAX_LOGGED_ERROR_CHARS]
+def _client(api_key):
+    # no SDK retries: a failed request is refunded and the user simply asks again, retrying would eat the time budget
+    return openai.OpenAI(api_key=api_key, max_retries=0)
 
 
 def _describe(error):
-    details = [type(error).__name__]
-    if isinstance(error, openai.APIStatusError):
-        details.append(f"status={error.status_code}")
-        if getattr(error, "code", None):
-            details.append(f"code={_safe_message(error.code)[:60]}")
-    return " ".join(details)
+    """One line for the logs: the error class and message, anything that looks like an API key removed"""
+    text = " ".join(f"{type(error).__name__}: {error}".split())
+    if settings.OPENAI_API_KEY:
+        text = text.replace(settings.OPENAI_API_KEY, "***")
+    return re.sub(r"sk-[A-Za-z0-9_*.-]+", "sk-***", text)[:MAX_LOGGED_ERROR_CHARS]
 
 
 def _parse_arguments(raw):
@@ -95,35 +79,35 @@ def generate(system_prompt, messages, tools, allow_tools=True, timeout_seconds=N
     """
     Runs one model request. `tools` is a list of {"name", "description", "parameters"} declarations (`parameters` is a
     JSON schema); allow_tools=False forbids the model to call them (to force a final text answer).
-    Any failure of the SDK is raised as LLMError, whose message never contains the upstream error.
+    Any failure of the request, or an answer without text nor tool call, is raised as LLMError.
     """
     timeout_seconds = timeout_seconds or settings.AI_TIMEOUT_SECONDS
     try:
-        client = _client(settings.OPENAI_API_KEY, os.environ.get("OPENAI_BASE_URL") or None)
-        response = client.chat.completions.create(
+        response = _client(settings.OPENAI_API_KEY).chat.completions.create(
             model=settings.OPENAI_MODEL,
             messages=[{"role": "system", "content": system_prompt}, *messages],
             tools=[{"type": "function", "function": tool} for tool in tools],
             tool_choice="auto" if allow_tools else "none",
             store=False,
             timeout=max(float(timeout_seconds), 1.0))
-        choice = response.choices[0] if response.choices else None
-        message = choice.message if choice else None
-        text = ((message.content if message else None) or "").strip()
-        calls, replay = [], []
-        for call in (message.tool_calls if message else None) or []:
-            if call.type != "function":
-                continue
-            arguments, problem = _parse_arguments(call.function.arguments)
-            calls.append(ToolCall(call.function.name, arguments, call.id, problem))
-            replay.append({"id": call.id, "type": "function",
-                           "function": {"name": call.function.name, "arguments": call.function.arguments or "{}"}})
-    except Exception as error:  # the SDK raises its own OpenAIError family, anything else is unexpected but just as fatal
-        logger.warning("OpenAI request failed: %s: %s", _describe(error), _safe_message(error))
-        raise LLMError(_describe(error)) from None
+    except Exception as error:  # the SDK raises its own OpenAIError family, anything else is just as fatal
+        logger.warning("OpenAI request failed: %s", _describe(error))
+        raise LLMError(type(error).__name__) from None
 
+    # the SDK does not validate what the server sent, so a malformed answer may lack any of these attributes
+    choice = (getattr(response, "choices", None) or [None])[0]
+    message = getattr(choice, "message", None)
+    text = (getattr(message, "content", None) or "").strip()
+    calls, replay = [], []
+    for call in getattr(message, "tool_calls", None) or []:
+        if call.type != "function":
+            continue
+        arguments, problem = _parse_arguments(call.function.arguments)
+        calls.append(ToolCall(call.function.name, arguments, call.id, problem))
+        replay.append({"id": call.id, "type": "function",
+                       "function": {"name": call.function.name, "arguments": call.function.arguments or "{}"}})
     if not text and not calls:
-        finish_reason = choice.finish_reason if choice else None
+        finish_reason = getattr(choice, "finish_reason", None)
         logger.warning("OpenAI returned no answer (finish reason: %s)", finish_reason)
         raise LLMError(f"empty answer from the model (finish reason: {finish_reason})")
     assistant_message = {"role": "assistant", "content": text or None}

@@ -24,7 +24,7 @@ class Migration(migrations.Migration):
                 ('content', models.TextField()),
                 ('tool_calls', models.JSONField(blank=True, default=list)),
                 ('proposal', models.JSONField(blank=True, null=True)),
-                ('created_at', models.DateTimeField(auto_now_add=True, db_index=True)),
+                ('created_at', models.DateTimeField(auto_now_add=True)),
                 ('contest', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='ai_chat_messages', to='core.contest')),
                 ('person', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='ai_chat_messages', to=settings.AUTH_USER_MODEL)),
             ],

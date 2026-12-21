@@ -1,25 +1,20 @@
 """
-The read-only analytics tools the assistant can call. They wrap admin_panel.stats_service (and the leaderboard helper).
-
-The contest is passed by the service, never by the model: a tool only receives the arguments declared in its schema, so
-the model can neither choose nor see another contest. Arguments are validated and clamped here, failures are turned into
-a short error for the model instead of an exception, and results are capped in size before they go back to the model.
+The read-only analytics tools the assistant can call, wrapping admin_panel.stats_service.
+The contest is passed by the service, never by the model, which only sets the arguments declared in the tool schema:
+they are cast and clamped here, failures become a short error for the model and results are capped in size.
 """
 import json
 import logging
 from dataclasses import dataclass
 from typing import Callable
 
-from django.utils.translation import gettext
-
 from admin_panel import stats_service
-from core import models_helper
+from core import util_methods
 
 logger = logging.getLogger(__name__)
 
 MAX_TOOL_RESULT_CHARS = 12000
 MAX_MEMBERS_PAGE_SIZE = 50
-MAX_LEADERBOARD_SIZE = 20
 MAX_ARG_CHARS = 100
 
 
@@ -52,53 +47,37 @@ DATE_PROPERTIES = {
 }
 
 
-def _leaderboard(contest, limit=10, start_date=None, end_date=None):
-    start, end = stats_service.resolve_date_range(contest, start_date, end_date)
-    ranking = models_helper.get_leaderboard(contest, start, end).select_related("person").order_by(
-        "-total_points", "person__username")
-    rows = []
-    for position, member in enumerate(ranking[:limit], start=1):
-        tied = rows and rows[-1]["total_points"] == member.total_points  # same points share the rank
-        person = member.person
-        rows.append({"rank": rows[-1]["rank"] if tied else position, "member_id": str(member.id),
-                     "username": person.username, "first_name": person.first_name, "last_name": person.last_name,
-                     "country": person.country or None, "total_points": member.total_points})
-    return {"range": {"start_date": start.isoformat(), "end_date": end.isoformat()},
-            "participants_with_points": ranking.count(), "results": rows}
-
-
-def _list_members(contest, group_id=None, **arguments):
-    return stats_service.members_stats(contest, group=group_id, **arguments)
-
-
-def _member_detail(contest, member_id=None, **dates):
-    return stats_service.member_detail_stats(contest, member_id, **dates)
-
-
 TOOLS = {tool.name: tool for tool in [
     Tool("get_contest_overview",
-         "Contest-wide numbers for a period: members by role, active members, submissions, points and a per day series.",
+         "Contest-wide numbers for a period: members by role, active members, submissions, points and a per day "
+         "series.",
          DATE_PROPERTIES, stats_service.contest_overview),
     Tool("list_members",
-         "Participants with their points, rank, submissions, active days, last submission date, country and groups. "
-         "Paginated, use it to search a member by name or to list the top or bottom members.",
+         "Participants with their points, rank (equal points share a rank), submissions, active days, last "
+         "submission date, country and groups. Paginated and sorted by points, highest first, unless `ordering` says "
+         "otherwise: use it to search a member by name or to get the top or bottom members.",
          {"search": {"type": "string", "description": "Words to look for in the username, first name or last name."},
           "ordering": {"type": "string", "enum": [prefix + name for name in stats_service.MEMBER_ORDERINGS
                                                   for prefix in ("", "-")],
                        "description": "Sort order, a leading - means descending. Defaults to -total_points."},
-          "group_id": {"type": "string", "description": "Only the members of this group (an id from get_groups_stats)."},
+          "group_id": {"type": "string",
+                       "description": "Only the members of this group (an id from get_groups_stats)."},
           "page": {"type": "integer", "minimum": 1, "description": "Page number, starting at 1."},
           "page_size": {"type": "integer", "minimum": 1, "maximum": MAX_MEMBERS_PAGE_SIZE,
-                        "description": f"Members per page, at most {MAX_MEMBERS_PAGE_SIZE}."},
+                        "description": f"Members per page, {stats_service.DEFAULT_PAGE_SIZE} by default, at most "
+                                       f"{MAX_MEMBERS_PAGE_SIZE}. Use a small value to get only the top or bottom "
+                                       "members."},
           **DATE_PROPERTIES},
-         _list_members),
+         stats_service.members_stats),
     Tool("get_member_detail",
          "Points per criterion and per day of one participant, plus their rank and groups.",
-         {"member_id": {"type": "string", "description": "The member's id, as returned in the `id` field of list_members."},
+         {"member_id": {"type": "string",
+                        "description": "The member's id, as returned in the `id` field of list_members."},
           **DATE_PROPERTIES},
-         _member_detail, required=("member_id",)),
+         stats_service.member_detail_stats, required=("member_id",)),
     Tool("get_criteria_stats",
-         "Per criterion: submissions, how many participants did it, completion rate (share of participants) and points.",
+         "Per criterion: submissions, how many participants did it, completion rate (share of participants) and "
+         "points.",
          DATE_PROPERTIES, stats_service.criteria_stats),
     Tool("get_groups_stats",
          "Per group: id, members count, total and average points, submissions and rank.",
@@ -106,12 +85,6 @@ TOOLS = {tool.name: tool for tool in [
     Tool("get_countries_stats",
          "Participants and points per country (ISO 3166-1 alpha-2 code, null when unknown).",
          DATE_PROPERTIES, stats_service.countries_stats),
-    Tool("get_leaderboard",
-         f"The top participants by points (ties share a rank), at most {MAX_LEADERBOARD_SIZE}.",
-         {"limit": {"type": "integer", "minimum": 1, "maximum": MAX_LEADERBOARD_SIZE,
-                    "description": f"How many participants to return, at most {MAX_LEADERBOARD_SIZE}. Defaults to 10."},
-          **DATE_PROPERTIES},
-         _leaderboard),
 ]}
 
 
@@ -127,16 +100,14 @@ def _clean_arguments(tool, arguments):
         if schema is None or value in (None, ""):
             continue
         if schema["type"] == "integer":
-            try:
-                value = int(float(value))
-            except (TypeError, ValueError, OverflowError):  # OverflowError: float('inf')
-                raise ToolError(gettext("%(name)s must be an integer") % {"name": name})
+            value = util_methods.to_int(value)
+            if value is None:
+                raise ToolError(f"{name} must be an integer")
             value = min(max(value, schema.get("minimum", value)), schema.get("maximum", float("inf")))
         else:
             value = str(value).strip()[:MAX_ARG_CHARS]
             if "enum" in schema and value not in schema["enum"]:
-                raise ToolError(gettext("%(name)s must be one of: %(choices)s") % {
-                    "name": name, "choices": ", ".join(schema["enum"])})
+                raise ToolError(f"{name} must be one of: {', '.join(schema['enum'])}")
         cleaned[name] = value
     return cleaned
 
@@ -154,23 +125,17 @@ def execute_tool(contest, name, arguments):
     Runs a tool call of the model on the contest. Returns (response, trace): `response` is the dict sent back to the
     model ({"result": ...} or {"error": "..."}) and `trace` the compact record kept with the message.
     """
+    arguments = arguments if isinstance(arguments, dict) else {}
+    trace = {"name": name, "args": {str(k): str(v)[:MAX_ARG_CHARS] for k, v in arguments.items()}, "ok": False}
     tool = TOOLS.get(name)
     if tool is None:
-        trace = {"name": name, "args": {}, "ok": False}
         return {"error": f"Unknown tool '{name}'. Available tools: {', '.join(TOOLS)}."}, trace
     try:
-        cleaned = _clean_arguments(tool, arguments)
-    except ToolError as error:
-        raw = arguments if isinstance(arguments, dict) else {}
-        return {"error": str(error)}, {"name": name, "args": {str(k): str(v)[:MAX_ARG_CHARS] for k, v in raw.items()},
-                                       "ok": False}
-    trace = {"name": name, "args": cleaned, "ok": True}
-    try:
-        return {"result": _capped(tool.run(contest, **cleaned))}, trace
-    except (stats_service.StatsValueError, stats_service.StatsNotFound) as error:
+        response = {"result": _capped(tool.run(contest, **_clean_arguments(tool, arguments)))}
+        trace["ok"] = True
+    except (ToolError, stats_service.StatsValueError, stats_service.StatsNotFound) as error:
         response = {"error": str(error)}
     except Exception:
         logger.exception("AI tool %s failed", name)
         response = {"error": "The tool failed unexpectedly."}
-    trace["ok"] = False
     return response, trace
