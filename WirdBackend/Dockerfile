@@ -41,7 +41,8 @@ FROM python:${PYTHON_VERSION}-slim-bookworm
 
 RUN mkdir -p /home/app
 
-RUN addgroup --system app && adduser --system --no-create-home --disabled-login --disabled-password app
+# fixed uid 101: the bind-mounted static/media host dirs were created by the previous (alpine) image whose app user was uid 101
+RUN addgroup --system app && adduser --system --uid 101 --no-create-home --disabled-login --disabled-password app
 RUN adduser app app
 
 ENV HOME=/home/app
