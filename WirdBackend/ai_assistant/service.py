@@ -133,11 +133,11 @@ def chat(contest, person, text):
     try:
         # the model is called outside of any transaction: nothing is locked while we wait for Google
         answer, trace = _run_model(contest, _history(contest))
-    except Exception as error:
+        assistant_message = AIChatMessage.objects.create(contest=contest, role=AIChatMessage.Role.ASSISTANT,
+                                                         content=answer, tool_calls=trace)
+    except BaseException as error:  # BaseException: a worker stopped by gunicorn (SystemExit) refunds as well
         user_message.delete()  # refund the reserved slot
         if isinstance(error, gemini_client.GeminiError):
             raise AssistantUnavailable() from error
         raise
-    assistant_message = AIChatMessage.objects.create(contest=contest, role=AIChatMessage.Role.ASSISTANT, content=answer,
-                                                     tool_calls=trace)
     return user_message, assistant_message

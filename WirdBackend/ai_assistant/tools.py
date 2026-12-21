@@ -128,7 +128,7 @@ def _clean_arguments(tool, arguments):
         if schema["type"] == "integer":
             try:
                 value = int(float(value))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):  # OverflowError: float('inf')
                 raise ToolError(gettext("%(name)s must be an integer") % {"name": name})
             value = min(max(value, schema.get("minimum", value)), schema.get("maximum", float("inf")))
         else:

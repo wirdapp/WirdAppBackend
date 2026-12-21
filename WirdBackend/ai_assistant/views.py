@@ -1,4 +1,7 @@
+import uuid
+
 from django.conf import settings
+from django.http import Http404
 from django.utils.translation import gettext
 from rest_framework import status
 from rest_framework.response import Response
@@ -15,16 +18,26 @@ DEFAULT_MESSAGES_LIMIT = 50
 MAX_MESSAGES_LIMIT = 100
 
 
-class AIUsageView(APIView):
+class AIView(APIView):
+    """Base of the AI endpoints: owner and super admins of the contest only"""
     permission_classes = [IsContestSuperAdmin]
+
+    def initial(self, request, *args, **kwargs):
+        # the url converter is a plain str: a malformed contest id would otherwise be a 500 in the permission check
+        try:
+            uuid.UUID(str(kwargs.get("contest_id")))
+        except ValueError:
+            raise Http404
+        super().initial(request, *args, **kwargs)
+
+
+class AIUsageView(AIView):
 
     def get(self, request, *args, **kwargs):
         return Response(service.usage(util_methods.get_current_contest(request)))
 
 
-class AIMessagesView(APIView):
-    permission_classes = [IsContestSuperAdmin]
-
+class AIMessagesView(AIView):
     def get(self, request, *args, **kwargs):
         contest = util_methods.get_current_contest(request)
         try:
@@ -39,8 +52,7 @@ class AIMessagesView(APIView):
         return Response({"results": AIChatMessageSerializer(list(latest)[::-1], many=True).data})
 
 
-class AIChatView(APIView):
-    permission_classes = [IsContestSuperAdmin]
+class AIChatView(AIView):
     throttle_classes = [AIChatThrottle]
 
     def post(self, request, *args, **kwargs):
