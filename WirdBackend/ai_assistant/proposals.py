@@ -187,9 +187,14 @@ def _normalize_items(raw_items):
 # ---------------------------------------------------------------------------------------------------------------------
 
 def _stored_criterion(instance):
-    """The complete create payload of a saved criterion (defaults made explicit, no section nor order)"""
+    """
+    The complete create payload of a saved criterion (defaults made explicit, no section nor order). Blank texts (the
+    default of the checkbox labels) are left out: the serializer takes an omitted text but refuses a blank one, and the
+    stored payload must be accepted again when it is applied.
+    """
     fields = COMMON_FIELDS + TYPE_FIELDS[type(instance)]
     values = {field: getattr(instance, field) for field in fields if field != "resourcetype"}
+    values = {field: value for field, value in values.items() if value != ""}
     return {"resourcetype": type(instance)._meta.object_name, **values}
 
 
