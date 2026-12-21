@@ -1,4 +1,4 @@
-import core.serializers  # noqa: F401 (auth_kit reads AUTH_KIT['USER_SERIALIZER'] on import, so this has to be loaded first)
+import core.serializers  # noqa: F401 (auth_kit reads AUTH_KIT['USER_SERIALIZER'] on import, load it first)
 from auth_kit.social.views import SocialLoginView as AuthKitSocialLoginView
 from auth_kit.views import LoginView as AuthKitLoginView
 

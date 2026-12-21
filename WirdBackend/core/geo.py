@@ -1,7 +1,4 @@
-"""
-Member country detection: client IP / Cloudflare country header helpers and the local GeoLite2 country database.
-The database file is provided by the server owner (no download, no network access).
-"""
+"""Member country detection from the Cloudflare country header or the local GeoLite2 file (no download, no network)."""
 import ipaddress
 import logging
 import os
@@ -18,6 +15,7 @@ logger = logging.getLogger('django')
 
 UNKNOWN_COUNTRY_CODES = {'XX', 'T1'}  # Cloudflare: unknown / Tor
 ASSIGN_BATCH_SIZE = 1000
+NO_COUNTRY = Q(country__isnull=True) | Q(country='')
 
 _reader = None
 _reader_key = None  # (path, mtime) the cached reader was opened for
@@ -29,8 +27,7 @@ class GeoDatabaseUnavailable(Exception):
 
 
 def get_client_ip(request):
-    """Return the client IP: Cloudflare header first, then the first X-Forwarded-For hop, then REMOTE_ADDR.
-    Returns None when none of them is a valid IP address."""
+    """The client IP: Cloudflare header, else the first X-Forwarded-For hop, else REMOTE_ADDR (None if invalid)."""
     candidates = [
         request.headers.get('CF-Connecting-IP'),
         (request.headers.get('X-Forwarded-For') or '').split(',')[0],
@@ -45,7 +42,7 @@ def get_client_ip(request):
 
 
 def country_from_request(request):
-    """Return the uppercase ISO alpha-2 country code of the Cloudflare country header, or None if unknown."""
+    """The uppercase ISO alpha-2 code of the Cloudflare country header, or None if unknown."""
     code = (request.headers.get(settings.GEO_COUNTRY_HEADER) or '').strip().upper()
     if code in UNKNOWN_COUNTRY_CODES or not (len(code) == 2 and code.isascii() and code.isalpha()):
         return None
@@ -53,8 +50,7 @@ def country_from_request(request):
 
 
 def _get_reader():
-    """Return the reader of the GeoLite2 database, or None if it is missing or unreadable.
-    The file is replaced by hand, so the reader is reopened whenever its modification time changes."""
+    """The GeoLite2 reader (None if the file is missing or unreadable), reopened when the file is replaced."""
     global _reader, _reader_key
     path = settings.GEOIP_DB_PATH
     try:
@@ -73,8 +69,7 @@ def _get_reader():
 
 
 def lookup_country(ip):
-    """Return the ISO alpha-2 country code of an IP from the local GeoLite2 database, or None.
-    Never raises: a missing/unreadable database and unknown or private addresses all give None."""
+    """The ISO alpha-2 country code of an IP from the local GeoLite2 database, None if unknown (never raises)."""
     try:
         reader = _get_reader()
         code = reader.country(ip).country.iso_code if reader else None
@@ -84,7 +79,7 @@ def lookup_country(ip):
 
 
 def country_for_signup(request):
-    """Return the country of a new person: Cloudflare country header first, else the local database lookup of the IP."""
+    """The country of a new person: Cloudflare country header first, else the local database lookup of the IP."""
     country = country_from_request(request)
     if country:
         return country
@@ -93,21 +88,20 @@ def country_for_signup(request):
 
 
 def assign_countries_from_last_login_ip(queryset):
-    """Set the country of the persons in `queryset` that have none from their stored last login IP.
-    Only empty countries are filled, persons that already have a country are never touched.
-    Returns the counts: assigned, skipped_no_ip, not_resolved, already_set.
-    Raises GeoDatabaseUnavailable (and changes nothing) if the GeoLite2 database cannot be read."""
+    """Fills the empty countries of `queryset` from the stored last login IPs, a country already set is never touched.
+    Returns the counts (assigned, skipped_no_ip, not_resolved, already_set).
+    Raises GeoDatabaseUnavailable, changing nothing, when the database cannot be read."""
     if _get_reader() is None:
         raise GeoDatabaseUnavailable(settings.GEOIP_DB_PATH)
-    without_country = Q(country__isnull=True) | Q(country='')
-    empty = queryset.filter(without_country)
+    empty = queryset.filter(NO_COUNTRY)
     with_ip = empty.filter(last_login_ip__isnull=False)
     counts = dict(assigned=0, not_resolved=0,
                   skipped_no_ip=empty.filter(last_login_ip__isnull=True).count(),
-                  already_set=queryset.exclude(without_country).count())
+                  already_set=queryset.exclude(NO_COUNTRY).count())
     last_id = 0
     while True:
-        batch = list(with_ip.filter(id__gt=last_id).order_by('id').values_list('id', 'last_login_ip')[:ASSIGN_BATCH_SIZE])
+        batch = list(with_ip.filter(id__gt=last_id).order_by('id')
+                     .values_list('id', 'last_login_ip')[:ASSIGN_BATCH_SIZE])
         if not batch:
             break
         last_id = batch[-1][0]
@@ -119,5 +113,5 @@ def assign_countries_from_last_login_ip(queryset):
         counts['not_resolved'] += len(batch) - sum(len(ids) for ids in ids_by_country.values())
         for country, ids in ids_by_country.items():
             # re-check the country in the UPDATE itself so a country set meanwhile is never overwritten
-            counts['assigned'] += Person.objects.filter(without_country, id__in=ids).update(country=country)
+            counts['assigned'] += Person.objects.filter(NO_COUNTRY, id__in=ids).update(country=country)
     return counts

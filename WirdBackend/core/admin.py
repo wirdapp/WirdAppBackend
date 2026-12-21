@@ -1,5 +1,4 @@
 from django.contrib import admin, messages
-from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
 # Register your models here.
@@ -15,11 +14,10 @@ class CountryStatusFilter(admin.SimpleListFilter):
         return [('empty', _('Empty')), ('filled', _('Filled'))]
 
     def queryset(self, request, queryset):
-        empty = Q(country__isnull=True) | Q(country='')
         if self.value() == 'empty':
-            return queryset.filter(empty)
+            return queryset.filter(geo.NO_COUNTRY)
         if self.value() == 'filled':
-            return queryset.exclude(empty)
+            return queryset.exclude(geo.NO_COUNTRY)
         return queryset
 
 
