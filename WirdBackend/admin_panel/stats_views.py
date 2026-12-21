@@ -1,6 +1,3 @@
-import uuid
-
-from django.http import Http404
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -13,14 +10,6 @@ from core.permissions import IsContestAdmin
 class StatsView(APIView):
     """Base of the contest stats endpoints: validates the common date range params and translates service errors"""
     permission_classes = [IsContestAdmin]
-
-    def initial(self, request, *args, **kwargs):
-        # the url converter is a plain str: a malformed contest id would otherwise be a 500 in the permission check
-        try:
-            uuid.UUID(str(kwargs.get("contest_id")))
-        except ValueError:
-            raise Http404
-        super().initial(request, *args, **kwargs)
 
     def get(self, request, *args, **kwargs):
         contest = util_methods.get_current_contest(request)
@@ -47,7 +36,7 @@ class StatsMembersView(StatsView):
     def get_stats(self, contest, request, **kwargs):
         params = request.query_params
         return stats_service.members_stats(
-            contest, search=params.get("search"), ordering=params.get("ordering"), group=params.get("group"),
+            contest, search=params.get("search"), ordering=params.get("ordering"), group_id=params.get("group"),
             page=params.get("page"), page_size=params.get("page_size"), **self.date_range(request))
 
 

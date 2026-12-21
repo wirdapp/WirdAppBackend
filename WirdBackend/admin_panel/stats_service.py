@@ -1,9 +1,6 @@
 """
-Contest statistics for the admin dashboard (and the AI tools).
-
-Every function takes a contest and returns plain JSON serialisable dicts/lists. Nothing in here knows about
-requests or DRF: invalid input raises StatsValueError and unknown objects raise StatsNotFound, the views translate them.
-All aggregation happens in the database, the number of queries does not depend on the number of members.
+Contest statistics for the admin dashboard and the AI tools: JSON friendly dicts, aggregated in the database.
+Invalid input raises StatsValueError and an unknown member or group StatsNotFound, the callers translate them.
 """
 import uuid
 from bisect import bisect_right
@@ -24,6 +21,7 @@ DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
 MEMBER_ORDERINGS = ("total_points", "username", "submissions_count", "last_submission_date")
 MEMBER = ContestPerson.ContestRole.MEMBER
+GROUP_MEMBER = ContestPersonGroup.GroupRole.MEMBER
 
 
 class StatsValueError(ValueError):
@@ -48,21 +46,18 @@ def _parse_date(value, name):
 
 
 def resolve_date_range(contest, start_date=None, end_date=None):
-    """
-    Returns the inclusive (start, end) dates to report on. Defaults to contest.start_date .. min(contest.end_date, today),
-    at most MAX_RANGE_DAYS days (the latest ones when the defaults are longer).
-    """
+    """The inclusive (start, end) to report on: by default contest.start_date .. min(contest.end_date, today),
+    the latest MAX_RANGE_DAYS days of it when that is longer."""
     start, end = _parse_date(start_date, "start_date"), _parse_date(end_date, "end_date")
     if end is None:
         end = min(contest.end_date, timezone.localdate())
-        if start is not None and end < start:
-            raise StatsValueError(gettext("end_date must not be before start_date"))
     if start is None:
         start = max(min(contest.start_date, end), end - timedelta(days=MAX_RANGE_DAYS - 1))
     if end < start:
         raise StatsValueError(gettext("end_date must not be before start_date"))
     if (end - start).days + 1 > MAX_RANGE_DAYS:
-        raise StatsValueError(gettext("the date range must not be longer than %(days)d days") % {"days": MAX_RANGE_DAYS})
+        raise StatsValueError(
+            gettext("the date range must not be longer than %(days)d days") % {"days": MAX_RANGE_DAYS})
     return start, end
 
 
@@ -79,6 +74,16 @@ def _round(numerator, denominator, digits=2):
     return round(numerator / denominator, digits) if denominator else 0.0
 
 
+def _row(rows, key, *fields):
+    """The `fields` of the aggregated row of `key`, zeros when there is none"""
+    row = rows.get(key)
+    return {field: row[field] if row else 0 for field in fields}
+
+
+def _participants(contest):
+    return ContestPerson.objects.filter(contest=contest, contest_role=MEMBER)
+
+
 def _participant_records(contest, start, end):
     """Point records (submissions) of the contest participants inside the date range"""
     return PointRecord.objects.filter(person__contest=contest, person__contest_role=MEMBER,
@@ -92,7 +97,8 @@ def contest_overview(contest, start_date=None, end_date=None):
     role_counts = {row["contest_role"]: row["count"] for row in by_role}
     total_participants = role_counts.get(MEMBER, 0)
 
-    last_7_days, last_30_days = Q(record_date__gte=end - timedelta(days=6)), Q(record_date__gte=end - timedelta(days=29))
+    last_7_days = Q(record_date__gte=end - timedelta(days=6))
+    last_30_days = Q(record_date__gte=end - timedelta(days=29))
     records = _participant_records(contest, start, end)
     totals = records.aggregate(
         submissions=Count("id"), points=Coalesce(Sum("point_total"), 0),
@@ -101,10 +107,7 @@ def contest_overview(contest, start_date=None, end_date=None):
         active_last_30_days=Count("person_id", distinct=True, filter=last_30_days))
     per_day = {row["record_date"]: row for row in records.values("record_date").annotate(
         submissions=Count("id"), points=Sum("point_total"), active_members=Count("person_id", distinct=True))}
-    daily = [{"date": day.isoformat(),
-              "submissions": per_day[day]["submissions"] if day in per_day else 0,
-              "points": per_day[day]["points"] if day in per_day else 0,
-              "active_members": per_day[day]["active_members"] if day in per_day else 0}
+    daily = [{"date": day.isoformat(), **_row(per_day, day, "submissions", "points", "active_members")}
              for day in _dates(start, end)]
     return {
         "range": _range_json(start, end),
@@ -155,7 +158,7 @@ def _member_json(contest_person, groups, ranks):
 
 def _groups_of(contest_person_ids):
     memberships = (ContestPersonGroup.objects
-                   .filter(contest_person_id__in=contest_person_ids, group_role=ContestPersonGroup.GroupRole.MEMBER)
+                   .filter(contest_person_id__in=contest_person_ids, group_role=GROUP_MEMBER)
                    .values("contest_person_id", "group_id", "group__name").order_by("group__name", "group_id"))
     groups = {}
     for membership in memberships:
@@ -168,13 +171,10 @@ def _positive_int(value, name, default, maximum=None):
     if value in (None, ""):
         return default
     try:
-        number = int(value)
+        return util_methods.parse_positive_int(value, maximum)
     except (TypeError, ValueError):
-        number = 0
-    if number < 1 or (maximum is not None and number > maximum):
         limit = gettext("between 1 and %(maximum)d") % {"maximum": maximum} if maximum else gettext("at least 1")
         raise StatsValueError(gettext("%(name)s must be %(limit)s") % {"name": name, "limit": limit})
-    return number
 
 
 def _parse_uuid(value, what):
@@ -197,20 +197,19 @@ def _member_ordering(ordering):
     return [("-" if descending else "") + name, "person__username", "id"]
 
 
-def members_stats(contest, start_date=None, end_date=None, search=None, ordering=None, group=None, page=None,
+def members_stats(contest, start_date=None, end_date=None, search=None, ordering=None, group_id=None, page=None,
                   page_size=None):
     start, end = resolve_date_range(contest, start_date, end_date)
     order_by = _member_ordering(ordering)
     page = _positive_int(page, "page", 1)
     page_size = _positive_int(page_size, "page_size", DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE)
 
-    participants = (ContestPerson.objects.filter(contest=contest, contest_role=MEMBER)
-                    .select_related("person"))
-    if group not in (None, ""):
-        group_id = _parse_uuid(group, gettext("group"))
+    participants = _participants(contest).select_related("person")
+    if group_id not in (None, ""):
+        group_id = _parse_uuid(group_id, gettext("group"))
         if not Group.objects.filter(id=group_id, contest=contest).exists():
             raise StatsNotFound(gettext("group not found"))
-        group_members = ContestPersonGroup.objects.filter(group_id=group_id, group_role=ContestPersonGroup.GroupRole.MEMBER)
+        group_members = ContestPersonGroup.objects.filter(group_id=group_id, group_role=GROUP_MEMBER)
         participants = participants.filter(id__in=group_members.values("contest_person_id"))
     # same semantics as DRF's SearchFilter: every term has to match one of the name fields
     for term in (search or "").split():
@@ -232,9 +231,9 @@ def _criteria_info(contest):
             .order_by("section__position", "section__label", "order_in_section", "label"))
 
 
-def member_detail_stats(contest, contest_person_id, start_date=None, end_date=None):
+def member_detail_stats(contest, member_id=None, start_date=None, end_date=None):
     start, end = resolve_date_range(contest, start_date, end_date)
-    member = (ContestPerson.objects.filter(contest=contest, id=_parse_uuid(contest_person_id, gettext("member")))
+    member = (ContestPerson.objects.filter(contest=contest, id=_parse_uuid(member_id, gettext("member")))
               .select_related("person").annotate(**_member_annotations(start, end)).first())
     if member is None:
         raise StatsNotFound(gettext("member not found"))
@@ -250,25 +249,22 @@ def member_detail_stats(contest, contest_person_id, start_date=None, end_date=No
         "per_criterion": [{
             "criterion_id": str(criterion.id), "label": criterion.label, "section_label": criterion.section.label,
             "resourcetype": type(criterion).__name__,
-            "submissions": per_criterion[criterion.id]["submissions"] if criterion.id in per_criterion else 0,
-            "total_points": per_criterion[criterion.id]["total_points"] if criterion.id in per_criterion else 0,
+            **_row(per_criterion, criterion.id, "submissions", "total_points"),
             "max_points": criterion.maximum_possible_points} for criterion in _criteria_info(contest)],
-        "daily": [{"date": day.isoformat(),
-                   "points": per_day[day]["points"] if day in per_day else 0,
-                   "submissions": per_day[day]["submissions"] if day in per_day else 0}
+        "daily": [{"date": day.isoformat(), **_row(per_day, day, "points", "submissions")}
                   for day in _dates(start, end)],
     }
 
 
 def criteria_stats(contest, start_date=None, end_date=None):
     start, end = resolve_date_range(contest, start_date, end_date)
-    total_participants = ContestPerson.objects.filter(contest=contest, contest_role=MEMBER).count()
+    total_participants = _participants(contest).count()
     stats = {row["contest_criterion_id"]: row for row in _participant_records(contest, start, end)
-             .values("contest_criterion_id").annotate(submissions=Count("id"), participants=Count("person_id", distinct=True),
-                                                      points=Sum("point_total"))}
+             .values("contest_criterion_id").annotate(submissions=Count("id"), points=Sum("point_total"),
+                                                      participants=Count("person_id", distinct=True))}
     result = []
     for criterion in _criteria_info(contest):
-        row = stats.get(criterion.id, {"submissions": 0, "participants": 0, "points": 0})
+        row = _row(stats, criterion.id, "submissions", "participants", "points")
         result.append({
             "id": str(criterion.id), "label": criterion.label, "section_id": str(criterion.section_id),
             "section_label": criterion.section.label, "resourcetype": type(criterion).__name__,
@@ -283,7 +279,7 @@ def criteria_stats(contest, start_date=None, end_date=None):
 def groups_stats(contest, start_date=None, end_date=None):
     start, end = resolve_date_range(contest, start_date, end_date)
     # only participants in the group as members count, like models_helper.get_group_leaderboard
-    member_of_group = Q(contestpersongroup__group_role=ContestPersonGroup.GroupRole.MEMBER,
+    member_of_group = Q(contestpersongroup__group_role=GROUP_MEMBER,
                         contestpersongroup__contest_person__contest_role=MEMBER)
     points = "contestpersongroup__contest_person__contest_person_points"
     in_range = member_of_group & Q(**{points + "__record_date__range": (start, end)})
@@ -306,7 +302,7 @@ def groups_stats(contest, start_date=None, end_date=None):
 def countries_stats(contest, start_date=None, end_date=None):
     start, end = resolve_date_range(contest, start_date, end_date)
     in_range = Q(contest_person_points__record_date__range=(start, end))
-    rows = (ContestPerson.objects.filter(contest=contest, contest_role=MEMBER).values("person__country")
+    rows = (_participants(contest).values("person__country")
             .annotate(members_count=Count("id", distinct=True),
                       total_points=Coalesce(Sum("contest_person_points__point_total", filter=in_range), 0)))
     merged = {}  # blank and null countries are both "unknown"
