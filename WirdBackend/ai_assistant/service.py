@@ -88,8 +88,7 @@ def _history(contest):
     messages = list(latest[:HISTORY_MESSAGES])[::-1]
     while messages and messages[0].role != AIChatMessage.Role.USER:
         messages.pop(0)
-    return [llm_client.text_message("user" if message.role == AIChatMessage.Role.USER else "assistant", message.content)
-            for message in messages]
+    return [{"role": message.role, "content": message.content} for message in messages]
 
 
 def _system_prompt(contest):

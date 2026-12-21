@@ -95,7 +95,7 @@ def declarations():
 def _clean_arguments(tool, arguments):
     """Keeps only the arguments declared by the tool (so a contest_id is dropped), cast and clamped to their schema"""
     cleaned = {}
-    for name, value in (arguments if isinstance(arguments, dict) else {}).items():
+    for name, value in arguments.items():
         schema = tool.properties.get(name)
         if schema is None or value in (None, ""):
             continue

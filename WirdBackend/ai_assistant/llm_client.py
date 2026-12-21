@@ -37,11 +37,6 @@ class ModelTurn:
     message: dict = field(default_factory=dict)
 
 
-def text_message(role, text):
-    """role is 'user' or 'assistant'"""
-    return {"role": role, "content": text}
-
-
 def tool_results_messages(results):
     """results: [(ToolCall, dict)] answering the calls of one model turn, one `tool` message per call"""
     return [{"role": "tool", "tool_call_id": call.id, "content": json.dumps(response, ensure_ascii=False, default=str)}
