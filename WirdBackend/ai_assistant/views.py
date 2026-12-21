@@ -1,9 +1,13 @@
+import uuid
+
+from django.db import transaction
+from django.http import Http404
 from django.utils.translation import gettext
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ai_assistant import service
+from ai_assistant import proposals, service
 from ai_assistant.models import AIChatMessage
 from ai_assistant.serializers import AIChatMessageSerializer
 from ai_assistant.throttles import AIChatThrottle
@@ -66,3 +70,61 @@ class AIChatView(AIView):
         return Response({"user_message": AIChatMessageSerializer(user_message).data,
                          "assistant_message": AIChatMessageSerializer(assistant_message).data,
                          "usage": service.usage(contest)})
+
+
+class AIProposalView(APIView):
+    """Base of the views that resolve a proposal: the assistant message of this contest, locked for the transaction"""
+    permission_classes = [IsContestSuperAdmin]
+
+    def post(self, request, message_id, *args, **kwargs):
+        contest = util_methods.get_current_contest(request)
+        try:
+            message_id = uuid.UUID(str(message_id))
+        except ValueError:
+            raise Http404
+        with transaction.atomic():
+            message = (AIChatMessage.objects.select_for_update().filter(
+                id=message_id, contest=contest, role=AIChatMessage.Role.ASSISTANT, proposal__isnull=False).first())
+            if message is None:
+                raise Http404
+            return self.resolve(request, contest, message)
+
+    def resolve(self, request, contest, message):
+        raise NotImplementedError
+
+    @staticmethod
+    def conflict(code, detail, proposal):
+        return Response({"detail": detail, "code": code, "proposal": proposal}, status=status.HTTP_409_CONFLICT)
+
+
+class AIProposalApplyView(AIProposalView):
+    """
+    Creates the sections and criteria of a pending proposal in one transaction. Applying twice is harmless (the stored
+    result is returned), a dismissed proposal can not be applied. It does not use the AI quota.
+    """
+
+    def resolve(self, request, contest, message):
+        proposal = message.proposal
+        if proposal.get("status") == proposals.DISMISSED:
+            return self.conflict("proposal_dismissed", gettext("This proposal was dismissed"), proposal)
+        if proposal.get("status") == proposals.APPLIED:
+            return Response({"proposal": proposal})
+        try:
+            proposal = proposals.apply_proposal(contest, message, request.user)
+        except proposals.ProposalInvalid as error:
+            return Response({"detail": error.message, "errors": error.errors}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"proposal": proposal})
+
+
+class AIProposalDismissView(AIProposalView):
+    """Marks a pending proposal as dismissed. Dismissing twice is harmless, an applied proposal can not be dismissed"""
+
+    def resolve(self, request, contest, message):
+        proposal = message.proposal
+        if proposal.get("status") == proposals.APPLIED:
+            return self.conflict("proposal_applied", gettext("This proposal was already applied"), proposal)
+        if proposal.get("status") == proposals.PENDING:
+            proposal = {**proposal, "status": proposals.DISMISSED}
+            message.proposal = proposal
+            message.save(update_fields=["proposal"])
+        return Response({"proposal": proposal})
