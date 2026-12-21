@@ -4,7 +4,7 @@ Invalid input raises StatsValueError and an unknown member or group StatsNotFoun
 """
 import uuid
 from bisect import bisect_right
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 from django.db.models import Count, F, Max, Q, Sum
 from django.db.models.functions import Coalesce
@@ -35,10 +35,6 @@ class StatsNotFound(LookupError):
 def _parse_date(value, name):
     if value in (None, ""):
         return None
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
     try:
         return datetime.strptime(str(value), "%Y-%m-%d").date()
     except ValueError:
