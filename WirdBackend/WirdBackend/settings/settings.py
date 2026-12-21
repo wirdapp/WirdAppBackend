@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     'cachalot',
     'notifications',
     'django_q',
+    'ai_assistant',
 ]
 
 # Base middleware
@@ -135,6 +136,7 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'anon': '300/day',
         'user': '50/minute',
+        'ai_chat': '20/minute',
     },
 }
 
@@ -293,6 +295,16 @@ FIREBASE_CREDENTIALS_PATH = os.environ.get('FIREBASE_CREDENTIALS_PATH', 'firebas
 # (a file provided by the server owner, it is not part of the repository)
 GEO_COUNTRY_HEADER = os.environ.get('GEO_COUNTRY_HEADER', 'CF-IPCountry')
 GEOIP_DB_PATH = os.environ.get('GEOIP_DB_PATH', os.path.join(BASE_DIR, 'geoip', 'GeoLite2-Country.mmdb'))
+
+# AI chat assistant (Gemini). Without GEMINI_API_KEY the endpoints answer 503 and the usage reports enabled=false
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
+GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-2.5-flash')
+# Total time budget of one answer (all Gemini rounds), it has to stay below gunicorn's 30s worker timeout
+GEMINI_TIMEOUT_SECONDS = 25
+AI_DAILY_MESSAGE_LIMIT = int(os.environ.get('AI_DAILY_MESSAGE_LIMIT', 10))  # user messages per contest per UTC day
+AI_MAX_TOOL_ITERATIONS = 5  # tool call rounds per answer
+AI_MAX_MESSAGE_CHARS = 2000
+AI_HISTORY_MESSAGES = 20  # last messages of the contest thread sent as context
 
 # Django-Q task queue
 Q_CLUSTER = {
