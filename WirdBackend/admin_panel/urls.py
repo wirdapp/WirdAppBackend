@@ -1,6 +1,6 @@
 from django.urls import include
 from django.urls import path
-from . import views, member_views
+from . import views, member_views, stats_views
 from rest_framework_nested import routers
 
 router = routers.DefaultRouter()
@@ -22,4 +22,11 @@ urlpatterns = [
     path('leaderboard/', member_views.Leaderboard.as_view(), name='leaderboard'),
     path(r'results/', member_views.ContestOverallResultsView.as_view(), name='ContestResultsView'),
     path(r'results/<str:user_id>', member_views.UserResultsView.as_view(), name='ContestResultsView'),
+    path('stats/overview/', stats_views.StatsOverviewView.as_view(), name='stats_overview'),
+    path('stats/members/', stats_views.StatsMembersView.as_view(), name='stats_members'),
+    path('stats/members/<str:contest_person_id>/', stats_views.StatsMemberDetailView.as_view(),
+         name='stats_member_detail'),
+    path('stats/criteria/', stats_views.StatsCriteriaView.as_view(), name='stats_criteria'),
+    path('stats/groups/', stats_views.StatsGroupsView.as_view(), name='stats_groups'),
+    path('stats/countries/', stats_views.StatsCountriesView.as_view(), name='stats_countries'),
 ]
