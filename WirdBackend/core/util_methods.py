@@ -1,6 +1,8 @@
 from datetime import timedelta, datetime
 
 from allauth.account.internal.userkit import user_email
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from rest_framework import exceptions
 
@@ -25,7 +27,10 @@ def get_current_contest(request):
         contest_id = request.parser_context.get("kwargs").get("contest_id")
     elif hasattr(request, "kwargs"):
         contest_id = request.kwargs.get("contest_id")
-    return get_object_or_404(Contest, id=contest_id)
+    try:
+        return get_object_or_404(Contest, id=contest_id)
+    except DjangoValidationError:  # not a UUID: such a contest cannot exist
+        raise Http404
 
 
 def get_current_user_contest_role(request):
