@@ -76,6 +76,7 @@ RUN mkdir -p /var/log/gunicorn/ /var/run/gunicorn/ /var/log/wird_app/
 RUN chown -R app:app /var/log/gunicorn/ /var/run/gunicorn/ /var/log/wird_app/
 
 COPY . $APP_HOME
+RUN mkdir -p $APP_HOME/geoip
 
 RUN chown -R app:app $APP_HOME
 RUN chmod +x $APP_HOME/start-server.sh
