@@ -10,6 +10,7 @@ from core.permissions import IsContestAdmin
 class StatsView(APIView):
     """Base of the contest stats endpoints: validates the common date range params and translates service errors"""
     permission_classes = [IsContestAdmin]
+    stats = None  # the stats_service function of the endpoint, called with the contest and the date range
 
     def get(self, request, *args, **kwargs):
         contest = util_methods.get_current_contest(request)
@@ -24,12 +25,11 @@ class StatsView(APIView):
         return dict(start_date=request.query_params.get("start_date"), end_date=request.query_params.get("end_date"))
 
     def get_stats(self, contest, request, **kwargs):
-        raise NotImplementedError
+        return self.stats(contest, **self.date_range(request))
 
 
 class StatsOverviewView(StatsView):
-    def get_stats(self, contest, request, **kwargs):
-        return stats_service.contest_overview(contest, **self.date_range(request))
+    stats = staticmethod(stats_service.contest_overview)
 
 
 class StatsMembersView(StatsView):
@@ -46,15 +46,12 @@ class StatsMemberDetailView(StatsView):
 
 
 class StatsCriteriaView(StatsView):
-    def get_stats(self, contest, request, **kwargs):
-        return stats_service.criteria_stats(contest, **self.date_range(request))
+    stats = staticmethod(stats_service.criteria_stats)
 
 
 class StatsGroupsView(StatsView):
-    def get_stats(self, contest, request, **kwargs):
-        return stats_service.groups_stats(contest, **self.date_range(request))
+    stats = staticmethod(stats_service.groups_stats)
 
 
 class StatsCountriesView(StatsView):
-    def get_stats(self, contest, request, **kwargs):
-        return stats_service.countries_stats(contest, **self.date_range(request))
+    stats = staticmethod(stats_service.countries_stats)
