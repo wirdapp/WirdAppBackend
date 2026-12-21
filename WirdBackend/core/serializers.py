@@ -13,8 +13,8 @@ class PersonSerializer(DynamicFieldsCategorySerializer):
     class Meta:
         model = Person
         fields = ['username', 'email', 'phone_number', 'first_name', 'last_name', "timezone",
-                  'profile_photo', "email_verified"]
-        read_only_fields = ['username']
+                  'profile_photo', "email_verified", "country"]
+        read_only_fields = ['username', 'country']
 
     def get_email_verified(self, person):
         return (
@@ -27,7 +27,7 @@ class ContestSerializer(DynamicFieldsCategorySerializer):
     person_contest_role = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
-        fields = "__all__"
+        exclude = ['country']  # deprecated, member countries live on Person.country
         model = Contest
 
     def get_person_contest_role(self, contest):

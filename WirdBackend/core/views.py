@@ -51,7 +51,7 @@ class ContestView(CustomPermissionsMixin, viewsets.ModelViewSet):
 
     serializer_fields = dict(
         list=["id", "contest_id", "name", "contest_photo", "person_contest_role"],
-        create=["contest_id", "name", "description", "contest_photo", "country", "start_date", "end_date"],
+        create=["contest_id", "name", "description", "contest_photo", "start_date", "end_date"],
         join_contest=["contest_id"],
     )
 
@@ -110,8 +110,9 @@ class GeneralStatsView(views.APIView):
         today = datetime.date.today()
         last_week = util_methods.get_dates_between_two_dates(today - datetime.timedelta(days=7), today)
         submission_count = PointRecord.objects.filter(record_date__in=last_week).count()
-        countries = (Contest.objects.values("country").annotate(country_count=Count('country'))
-                     .values("country", "country_count"))
+        countries = (Person.objects.exclude(country__isnull=True).exclude(country="")
+                     .values("country").annotate(country_count=Count('id'))
+                     .order_by("-country_count", "country").values("country", "country_count"))
         data = dict(members_count=members_count, contest_count=contest_count,
                     submission_count=submission_count, countries=countries)
         return Response(data)
