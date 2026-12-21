@@ -200,6 +200,8 @@ AUTH_KIT = {
     'SOCIAL_LOGIN_AUTH_TYPE': 'code',
     'REGISTER_SERIALIZER': 'core.serializers.CustomRegisterSerializer',
     'USER_SERIALIZER': 'core.serializers.PersonSerializer',
+    'LOGIN_VIEW': 'core.auth_views.LoginView',
+    'SOCIAL_LOGIN_VIEW': 'core.auth_views.SocialLoginView',
     'USE_AUTH_COOKIE': False,
     'SOCIAL_LOGIN_CALLBACK_URL_GENERATOR': 'core.util_methods.get_social_callback_url',
 }
@@ -286,6 +288,12 @@ ACCOUNT_SIGNUP_REDIRECT_URL = "/"
 
 # Firebase
 FIREBASE_CREDENTIALS_PATH = os.environ.get('FIREBASE_CREDENTIALS_PATH', 'firebase_credentials.json')
+
+# Member country: Cloudflare country header, plus the local GeoLite2 database used to resolve the rest from the login IP
+GEO_COUNTRY_HEADER = os.environ.get('GEO_COUNTRY_HEADER', 'CF-IPCountry')
+GEOIP_DB_PATH = os.environ.get('GEOIP_DB_PATH', os.path.join(BASE_DIR, 'geoip', 'GeoLite2-Country.mmdb'))
+MAXMIND_ACCOUNT_ID = os.environ.get('MAXMIND_ACCOUNT_ID')
+MAXMIND_LICENSE_KEY = os.environ.get('MAXMIND_LICENSE_KEY')
 
 # Django-Q task queue
 Q_CLUSTER = {
