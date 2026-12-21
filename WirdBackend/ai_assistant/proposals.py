@@ -55,15 +55,6 @@ class _ContestRequest:
         self.kwargs = {"contest_id": contest.id}
 
 
-def _plain(errors):
-    """Serializer errors as plain JSON friendly dicts / lists / strings"""
-    if isinstance(errors, dict):
-        return {str(key): _plain(value) for key, value in errors.items()}
-    if isinstance(errors, (list, tuple)):
-        return [_plain(value) for value in errors]
-    return str(errors)
-
-
 def _normalize_section_ref(raw):
     """Returns ({"id": str | None, "label": str | None}, errors)"""
     if not isinstance(raw, dict):
@@ -198,7 +189,7 @@ def _materialize(contest, items, commit):
                     serializer = SectionSerializer(data={"label": reference["label"], "position": next_position},
                                                    context=context)
                     if not serializer.is_valid():
-                        errors.append({"index": index, "errors": {"section": _plain(serializer.errors)}})
+                        errors.append({"index": index, "errors": {"section": serializer.errors}})
                         continue
                     section = serializer.save()
                     next_position += 1
@@ -211,7 +202,7 @@ def _materialize(contest, items, commit):
             payload = {**item["criterion"], "section": str(section.id), "order_in_section": next_order[section.id]}
             serializer = ContestPolymorphicCriterionSerializer(data=payload, context=context)
             if not serializer.is_valid():
-                errors.append({"index": index, "errors": _plain(serializer.errors)})
+                errors.append({"index": index, "errors": serializer.errors})
                 continue
             instance = serializer.save()
             next_order[section.id] += 1
