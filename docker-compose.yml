@@ -18,6 +18,11 @@ services:
     networks:
       - network
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     healthcheck:
       test: [ "CMD", "python", "-c", "import urllib.request as u;u.urlopen(u.Request('http://localhost:8000/health/',headers={'X-Forwarded-Proto':'https'}))" ]
       interval: 120s
@@ -38,6 +43,11 @@ services:
     networks:
       - network
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   db:
     image: postgres:18-alpine
