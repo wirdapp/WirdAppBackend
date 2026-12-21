@@ -72,9 +72,8 @@ class AIChatView(AIView):
                          "usage": service.usage(contest)})
 
 
-class AIProposalView(APIView):
+class AIProposalView(AIView):
     """Base of the views that resolve a proposal: the assistant message of this contest, locked for the transaction"""
-    permission_classes = [IsContestSuperAdmin]
 
     def post(self, request, message_id, *args, **kwargs):
         contest = util_methods.get_current_contest(request)
