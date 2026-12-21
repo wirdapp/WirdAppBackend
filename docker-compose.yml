@@ -9,7 +9,7 @@ services:
       - /var/www/html/wird_app/media:/home/app/web/media
       - ./firebase-credentials.json:/home/app/web/firebase-credentials.json:ro
     ports:
-      - "8300:8000"
+      - "127.0.0.1:8300:8000"
     env_file:
       - backend_vars.env
     depends_on:
