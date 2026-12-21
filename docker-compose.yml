@@ -19,7 +19,7 @@ services:
       - network
     restart: unless-stopped
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:8000/health/" ]
+      test: [ "CMD", "python", "-c", "import urllib.request as u;u.urlopen(u.Request('http://localhost:8000/health/',headers={'X-Forwarded-Proto':'https'}))" ]
       interval: 120s
       timeout: 10s
       retries: 3
