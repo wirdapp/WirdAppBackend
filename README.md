@@ -73,3 +73,7 @@ Privacy: the usernames, first and last names, country codes, points and group an
 are sent to OpenAI to answer a question, never emails, phone numbers, IP addresses or photos. Requests are sent with
 `store=False`, and OpenAI's own API data retention policy applies to them. Use `OPENAI_BASE_URL` (read by the OpenAI
 SDK) to send the requests to another OpenAI compatible endpoint.
+
+Logging: the OpenAI SDK logs the full request body (the conversation and the member data above) at DEBUG level. Never run
+production with `LOGGING_LEVEL=DEBUG` (it is applied to the root logger), or set the `openai` and `httpx` loggers to
+INFO or higher. Failed requests are logged at WARNING with the error type, status and code and a trimmed message, with API keys removed.

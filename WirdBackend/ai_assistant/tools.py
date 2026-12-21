@@ -36,9 +36,10 @@ class Tool:
     required: tuple = ()
 
     def declaration(self):
-        return {"name": self.name, "description": self.description,
-                "parameters": {"type": "object", "properties": self.properties,
-                                      "required": list(self.required)}}
+        parameters = {"type": "object", "properties": self.properties}
+        if self.required:  # an empty `required` list is not valid in every JSON schema dialect
+            parameters["required"] = list(self.required)
+        return {"name": self.name, "description": self.description, "parameters": parameters}
 
 
 def _date_property(what):

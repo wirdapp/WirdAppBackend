@@ -8,6 +8,7 @@ the completion. A tool round is replayed as an assistant message with `tool_call
 """
 import json
 import logging
+import os
 import re
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -52,10 +53,10 @@ def tool_results_messages(results):
 
 
 @lru_cache(maxsize=1)
-def _client(api_key):
+def _client(api_key, base_url):
     # no SDK retries: a failed request is refunded and the user simply asks again, retrying would eat the time budget.
-    # The base url comes from the SDK's own OPENAI_BASE_URL environment variable when it is set.
-    return openai.OpenAI(api_key=api_key, max_retries=0)
+    # base_url (None: the SDK default) is part of the cache key so that a changed key or endpoint gets a new client.
+    return openai.OpenAI(api_key=api_key, base_url=base_url, max_retries=0)
 
 
 def _safe_message(error):
@@ -73,7 +74,7 @@ def _describe(error):
     if isinstance(error, openai.APIStatusError):
         details.append(f"status={error.status_code}")
         if getattr(error, "code", None):
-            details.append(f"code={error.code}")
+            details.append(f"code={_safe_message(error.code)[:60]}")
     return " ".join(details)
 
 
@@ -98,7 +99,8 @@ def generate(system_prompt, messages, tools, allow_tools=True, timeout_seconds=N
     """
     timeout_seconds = timeout_seconds or settings.AI_TIMEOUT_SECONDS
     try:
-        response = _client(settings.OPENAI_API_KEY).chat.completions.create(
+        client = _client(settings.OPENAI_API_KEY, os.environ.get("OPENAI_BASE_URL") or None)
+        response = client.chat.completions.create(
             model=settings.OPENAI_MODEL,
             messages=[{"role": "system", "content": system_prompt}, *messages],
             tools=[{"type": "function", "function": tool} for tool in tools],
