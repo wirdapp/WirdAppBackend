@@ -51,3 +51,20 @@ admin (only served when `ENABLE_ADMIN=true`), open the Persons list, filter by "
 persons (or "Select all") and run the action "Assign country from last login IP (GeoLite database)". It only fills
 empty countries of persons that have a stored last login IP, never overwrites a country, and reports how many were
 assigned or skipped.
+
+## AI assistant
+
+Contest owners and super admins can chat with a read-only analytics assistant (Gemini) at
+`/admin_panel/<contest_id>/ai/`. It answers from the contest stats through function calling, the contest is always
+injected server side. The conversation is stored in the `ai_assistant` app, and the quota is counted from the stored
+user messages. Without `GEMINI_API_KEY` the chat answers 503 and `usage/` reports `enabled: false`.
+
+| Env var | Purpose | Default |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | Google AI Studio API key (keep it in the environment, never in git) | unset (feature disabled) |
+| `GEMINI_MODEL` | Gemini model used for the answers | `gemini-2.5-flash` |
+| `AI_DAILY_MESSAGE_LIMIT` | User messages allowed per contest per UTC day | `10` |
+
+An answer must finish within `GEMINI_TIMEOUT_SECONDS` (25s, in the settings) because gunicorn kills workers after 30s.
+Only aggregated stats and member usernames, names, countries and group names are sent to Google, never emails or
+phone numbers.
