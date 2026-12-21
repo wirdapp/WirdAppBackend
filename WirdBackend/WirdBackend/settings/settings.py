@@ -289,11 +289,10 @@ ACCOUNT_SIGNUP_REDIRECT_URL = "/"
 # Firebase
 FIREBASE_CREDENTIALS_PATH = os.environ.get('FIREBASE_CREDENTIALS_PATH', 'firebase_credentials.json')
 
-# Member country: Cloudflare country header, plus the local GeoLite2 database used to resolve the rest from the login IP
+# Member country, set at sign-up: Cloudflare country header first, else a lookup of the IP in the local GeoLite2 database
+# (a file provided by the server owner, it is not part of the repository)
 GEO_COUNTRY_HEADER = os.environ.get('GEO_COUNTRY_HEADER', 'CF-IPCountry')
 GEOIP_DB_PATH = os.environ.get('GEOIP_DB_PATH', os.path.join(BASE_DIR, 'geoip', 'GeoLite2-Country.mmdb'))
-MAXMIND_ACCOUNT_ID = os.environ.get('MAXMIND_ACCOUNT_ID')
-MAXMIND_LICENSE_KEY = os.environ.get('MAXMIND_LICENSE_KEY')
 
 # Django-Q task queue
 Q_CLUSTER = {

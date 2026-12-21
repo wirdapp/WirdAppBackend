@@ -29,15 +29,3 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.SUCCESS('Successfully created export job cleanup schedule')
         )
-
-        Schedule.objects.update_or_create(
-            name='resolve_missing_countries',
-            defaults={
-                'func': 'core.geo.resolve_missing_countries',
-                'schedule_type': Schedule.DAILY,
-                'repeats': -1,  # Repeat forever
-            }
-        )
-        self.stdout.write(
-            self.style.SUCCESS('Successfully created member country resolution schedule')
-        )

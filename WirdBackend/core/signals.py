@@ -9,22 +9,32 @@ from core import geo
 logger = logging.getLogger('django')
 
 
-@receiver([user_logged_in, user_signed_up])
-def update_person_geo(sender, request, user, **kwargs):
-    """Remember the last login IP and, if the person has no country yet, the Cloudflare country of the request.
-    Must never break a login or signup."""
+def _store_geo(request, user, with_country):
+    """Single UPDATE with whatever changed. Must never break a login or signup."""
     try:
-        updated_fields = []
+        updates = {}
         ip = geo.get_client_ip(request)
         if ip and ip != user.last_login_ip:
-            user.last_login_ip = ip
-            updated_fields.append('last_login_ip')
-        if not user.country:
-            country = geo.country_from_request(request)
+            updates['last_login_ip'] = ip
+        if with_country and not user.country:
+            country = geo.country_for_signup(request)
             if country:
-                user.country = country
-                updated_fields.append('country')
-        if updated_fields:
-            user.save(update_fields=updated_fields)
+                updates['country'] = country
+        if updates:
+            for field, value in updates.items():
+                setattr(user, field, value)
+            user.save(update_fields=list(updates))
     except Exception:
-        logger.warning("Could not store the geo data of the logged in person.", exc_info=True)
+        logger.warning("Could not store the geo data of the person.", exc_info=True)
+
+
+@receiver(user_logged_in)
+def update_last_login_ip(sender, request, user, **kwargs):
+    """Audit only: remember the last login IP. The country is never touched at login."""
+    _store_geo(request, user, with_country=False)
+
+
+@receiver(user_signed_up)
+def update_signup_geo(sender, request, user, **kwargs):
+    """The country is set once, at sign-up, together with the sign-up IP."""
+    _store_geo(request, user, with_country=True)
