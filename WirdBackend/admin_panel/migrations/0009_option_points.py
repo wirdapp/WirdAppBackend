@@ -10,6 +10,7 @@ def add_option_points(apps, schema_editor):
             paying = correct[:1] if name == "RadioCriterion" else correct
             for option in criterion.options:
                 option["points"] = criterion.points if option in paying else 0
+                option["is_correct"] = option["points"] > 0  # as the serializer stores it
             # store what the model's save() would: otherwise a later unrelated edit changes `points`
             points = [max(0, option["points"]) for option in criterion.options]
             if name == "RadioCriterion":
