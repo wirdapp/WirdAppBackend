@@ -2,9 +2,8 @@ from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount
 from rest_framework import serializers
 
-from core import util_methods
+from core import geo, util_methods
 from core.models import Person, Contest, ContestPerson
-from core.signals import update_signup_geo
 from core.util_classes import DynamicFieldsCategorySerializer
 
 class PersonSerializer(DynamicFieldsCategorySerializer):
@@ -40,8 +39,8 @@ import auth_kit.serializers as auth_kit_serializers  # keep it here to avoid cir
 
 class CustomRegisterSerializer(auth_kit_serializers.RegisterSerializer):
     def custom_signup(self, request, user):
-        # auth_kit registers users without allauth's signup flow, so `user_signed_up` does not fire
-        update_signup_geo(sender=user.__class__, request=request, user=user)
+        geo.set_signup_geo(user, request)
+        user.save(update_fields=['country', 'last_login_ip'])
 
     def validate_email(self, email):
         from allauth.account.adapter import get_adapter

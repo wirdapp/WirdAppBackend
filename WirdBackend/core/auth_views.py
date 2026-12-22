@@ -1,33 +1,27 @@
+"""auth_kit and allauth hooks recording the sign-up country of social accounts and the login IP (audit only)."""
 import core.serializers  # noqa: F401 (auth_kit reads AUTH_KIT['USER_SERIALIZER'] on import, load it first)
+from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from auth_kit.social.views import SocialLoginView as AuthKitSocialLoginView
 from auth_kit.views import LoginView as AuthKitLoginView
 
-from core.signals import update_last_login_ip, update_signup_geo
+from core import geo
+from core.models import Person
+
+
+class SocialAccountAdapter(DefaultSocialAccountAdapter):
+    def populate_user(self, request, sociallogin, data):
+        # only saved for a new account: for an existing one allauth replaces this object with the stored person
+        user = super().populate_user(request, sociallogin, data)
+        geo.set_signup_geo(user, request)
+        return user
 
 
 class RecordLoginIPMixin:
-    """auth_kit's JWT login never calls django's `login()`, so `user_logged_in` does not fire for API logins.
-    The receiver is called directly rather than sending the signal, which would also start updating `last_login`."""
-
     def perform_login(self, serializer):
         response = super().perform_login(serializer)
         user = serializer.validated_data['user']
-        update_last_login_ip(sender=user.__class__, request=self.request, user=user)
+        Person.objects.filter(pk=user.pk).update(last_login_ip=geo.get_client_ip(self.request))
         return response
-
-
-class RecordSocialSignupMixin:
-    """Sets the country of a social account that was just created. A login of an existing account does not."""
-
-    def set_login_user(self, login):
-        # runs after `login.lookup()` and before `login.save()`: only a brand new person has no database record yet
-        self.is_social_signup = not login.is_existing
-        super().set_login_user(login)
-
-    def post_signup(self, login, attrs):
-        super().post_signup(login, attrs)
-        if self.is_social_signup:
-            update_signup_geo(sender=login.user.__class__, request=self.context['request'], user=login.user)
 
 
 class LoginView(RecordLoginIPMixin, AuthKitLoginView):
@@ -35,7 +29,4 @@ class LoginView(RecordLoginIPMixin, AuthKitLoginView):
 
 
 class SocialLoginView(RecordLoginIPMixin, AuthKitSocialLoginView):
-    def get_serializer_class(self):
-        serializer_class = super().get_serializer_class()
-        return type(serializer_class.__name__, (RecordSocialSignupMixin, serializer_class),
-                    {'__module__': serializer_class.__module__, '__doc__': serializer_class.__doc__})
+    pass
