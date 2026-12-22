@@ -147,6 +147,33 @@ msgstr[3] "%(count)d أقسام"
 msgstr[4] "%(count)d قسمًا"
 msgstr[5] "%(count)d قسم"
 
+#: ai_assistant/proposals.py
+#, python-format
+msgid "%(count)d criterion changed"
+msgid_plural "%(count)d criteria changed"
+msgstr[0] "لم يُعدَّل أي معيار"
+msgstr[1] "تعديل معيار واحد"
+msgstr[2] "تعديل معيارين"
+msgstr[3] "تعديل %(count)d معايير"
+msgstr[4] "تعديل %(count)d معيارًا"
+msgstr[5] "تعديل %(count)d معيار"
+
+#: ai_assistant/proposals.py
+#, python-format
+msgid "%(count)d criterion added"
+msgid_plural "%(count)d criteria added"
+msgstr[0] "لم يُضَف أي معيار"
+msgstr[1] "إضافة معيار واحد"
+msgstr[2] "إضافة معيارين"
+msgstr[3] "إضافة %(count)d معايير"
+msgstr[4] "إضافة %(count)d معيارًا"
+msgstr[5] "إضافة %(count)d معيار"
+
+#: ai_assistant/proposals.py
+#, python-format
+msgid "%(added)s and %(changed)s"
+msgstr "%(added)s و%(changed)s"
+
 #: core/models.py:27
 msgid "readonly_mode"
 msgstr ""

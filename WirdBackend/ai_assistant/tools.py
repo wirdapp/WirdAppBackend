@@ -72,7 +72,11 @@ def _list_sections_and_criteria(contest):
                "points": criterion.points, "active": criterion.active, "visible": criterion.visible}
         for field in proposals.TYPE_FIELDS[type(criterion)]:
             value = getattr(criterion, field)
-            row[field] = [option["label"] for option in value] if field == "options" else value
+            if field == "options":  # legacy options score the criterion points when correct
+                value = [{"label": option["label"],
+                          "points": option.get("points", criterion.points if option.get("is_correct") else 0)}
+                         for option in value]
+            row[field] = value
         by_section[criterion.section_id].append(row)
     return {"sections": [{"id": str(section.id), "label": section.label, "position": section.position,
                           "criteria": by_section[section.id]} for section in sections]}
@@ -91,10 +95,14 @@ def _propose_criteria(contest, state, arguments):
     except proposals.ProposalInvalid as error:
         raise ToolError(error.message, {"item_errors": error.errors} if error.errors else None)
     state["proposal"] = proposal  # a later valid proposal of the same answer replaces an earlier one
+    note = "Nothing was saved, the user must click Apply on the proposal card."
+    if any(field in item["criterion"] for item in proposal["items"] if item["action"] == "update"
+           for field in ("points", "options", "lower_bound", "upper_bound")):
+        note += " Tell the user that edited points, options and bounds only count for future submissions."
     return {"valid": True, "items": len(proposal["items"]),
             "sections_to_create": sorted({item["section"]["label"] for item in proposal["items"]
                                           if item["section"]["id"] is None}),
-            "note": "Nothing was created, the user must click Apply on the proposal card."}
+            "note": note}
 
 
 def _criterion_schema():
@@ -107,24 +115,25 @@ def _criterion_schema():
                                             "MultiCheckboxCriterion: SEVERAL options, their points are summed. "
                                             "UserInputCriterion: free text."},
             "label": {"type": "string", "description": "At most 128 characters"},
-            "description": {"type": "string", "description": "One sentence on what to record, at most 256 characters, "
-                                                              "never empty"},
+            "description": {"type": "string", "description": "What to record, at most 256 characters, never empty"},
             "points": {"type": "integer", "description": "Number: per unit entered. Checkbox: when checked. Other "
-                                                         "types: 0, the points of Radio and MultiCheckbox are those "
-                                                         "of the options."},
+                                                         "types: 0 (Radio and MultiCheckbox use the option points)."},
             "lower_bound": {"type": "integer", "description": "Number only, default 0"},
             "upper_bound": {"type": "integer", "description": "Number only, greater than lower_bound, default 20"},
             "checked_label": {"type": "string", "description": "Checkbox only, at most 15 characters, like Yes"},
             "unchecked_label": {"type": "string", "description": "Checkbox only, at most 15 characters, like No"},
-            "options": {"type": "array", "description": "Radio and MultiCheckbox only, 2 to 12. `points` is any "
-                                                        "integer (options can differ, 0 scores nothing, negative "
-                                                        "penalises), at least one option above 0.",
+            "options": {"type": "array", "description": "Radio and MultiCheckbox only, 2 to 12, always the full "
+                                                        "list. `points`: any integer (negative penalises), at least "
+                                                        "one above 0.",
                         "items": {"type": "object", "properties": {"label": {"type": "string"},
                                                                     "points": {"type": "integer"}},
                                   "required": ["label", "points"]}},
             "allow_multiline": {"type": "boolean", "description": "UserInput only, long answers"},
+            "visible": {"type": "boolean"},
+            "active": {"type": "boolean"},
+            "activate_on_dates": {"type": "array", "items": {"type": "string"}},
+            "deactivate_on_dates": {"type": "array", "items": {"type": "string"}},
         },
-        "required": ["resourcetype", "label", "description", "points"],
     }
 
 
@@ -133,13 +142,16 @@ def _propose_properties():
         "items": {"type": "array", "description": f"1 to {proposals.MAX_ITEMS} criteria", "items": {
             "type": "object",
             "properties": {
+                "criterion_id": {"type": "string",
+                                 "description": "Edits that existing criterion: `criterion` has only the changes, "
+                                                "`section` moves it. Without it, a new criterion needs `section` "
+                                                "and a full `criterion`."},
                 "section": {"type": "object",
                             "description": "The `id` of an existing section, or the `label` of a new one (items with "
                                            "the same label share it)",
                             "properties": {"id": {"type": "string"}, "label": {"type": "string"}}},
                 "criterion": _criterion_schema(),
-            },
-            "required": ["section", "criterion"]}},
+            }}},
     }
 
 
@@ -182,8 +194,8 @@ TOOLS = {tool.name: tool for tool in [
          "The sections in order, each with its criteria (id, label, type, points, active, visible, type settings).",
          {}, _list_sections_and_criteria),
     Tool("propose_criteria",
-         "Validates a proposal of new criteria and sections and shows it to the user as a card. Errors are returned "
-         "per item (index from 0): call it again with all the items to fix them or to change the proposal.",
+         "Validates a proposal of new or edited criteria and shows it to the user as a card. Errors are returned "
+         "per item (index from 0).",
          _propose_properties(), _propose_criteria, required=("items",), raw=True),
 ]}
 

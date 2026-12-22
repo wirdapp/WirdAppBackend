@@ -138,6 +138,25 @@ msgid_plural "%(count)d sections"
 msgstr[0] "%(count)d section"
 msgstr[1] "%(count)d sections"
 
+#: ai_assistant/proposals.py
+#, python-format
+msgid "%(count)d criterion changed"
+msgid_plural "%(count)d criteria changed"
+msgstr[0] "%(count)d criterion changed"
+msgstr[1] "%(count)d criteria changed"
+
+#: ai_assistant/proposals.py
+#, python-format
+msgid "%(count)d criterion added"
+msgid_plural "%(count)d criteria added"
+msgstr[0] "%(count)d criterion added"
+msgstr[1] "%(count)d criteria added"
+
+#: ai_assistant/proposals.py
+#, python-format
+msgid "%(added)s and %(changed)s"
+msgstr "%(added)s and %(changed)s"
+
 #: core/models.py:27
 msgid "readonly_mode"
 msgstr "In the Read Only mode members can't score points, they can only see it"
