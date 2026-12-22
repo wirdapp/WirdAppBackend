@@ -59,8 +59,8 @@ def populate_contest_criteria(contest):
         'section': section_2,
         'points': randint(1, 10),
         'options': [
-            {"id": 'xxxx', "label": "Abcd", "is_correct": True},
-            {"id": 'yyyy', "label": "Wxyz", "is_correct": False},
+            {"id": 'xxxx', "label": "Abcd", "is_correct": True, "points": 5},
+            {"id": 'yyyy', "label": "Wxyz", "is_correct": False, "points": 0},
         ],
         'partial_points': True,
     }
@@ -77,8 +77,8 @@ def populate_contest_criteria(contest):
         'section': section_2,
         'points': randint(1, 10),
         'options': [
-            {"id": 'xxxx', "label": "Abcd", "is_correct": True},
-            {"id": 'yyyy', "label": "Wxyz", "is_correct": False},
+            {"id": 'xxxx', "label": "Abcd", "is_correct": True, "points": 5},
+            {"id": 'yyyy', "label": "Wxyz", "is_correct": False, "points": 0},
         ],
     }
     radio_criterion = RadioCriterion.objects.create(**radio_criterion_data)

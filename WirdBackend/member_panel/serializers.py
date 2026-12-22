@@ -5,7 +5,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 from rest_polymorphic.serializers import PolymorphicSerializer
 
-from admin_panel.models import ContestCriterion, NumberCriterion, CheckboxCriterion, has_option_points, option_points
+from admin_panel.models import ContestCriterion, NumberCriterion, CheckboxCriterion
 from admin_panel.serializers import ContestCriterionSerializer
 from core import util_methods
 from core.models import ContestPerson
@@ -116,18 +116,11 @@ class MultiCheckboxPointRecordSerializer(PointRecordSerializer):
 
     def calculate_points(self, validated_data):
         criterion = self.get_contest_criterion(validated_data)
-        user_choices = validated_data['choices']
-        if has_option_points(criterion.options):
-            chosen = set(user_choices)
-            validated_data['point_total'] = sum(
-                option_points(option, criterion.points) for option in criterion.options if option["id"] in chosen)
-            return
-        correct_criterion_options = [c["id"] for c in criterion.options if c["is_correct"]]
-        num_correct_answer = sum(option in correct_criterion_options for option in user_choices)
+        chosen = [option for option in criterion.options if option["id"] in validated_data['choices']]
         if criterion.partial_points:
-            validated_data['point_total'] = num_correct_answer * criterion.points
+            validated_data['point_total'] = sum(option["points"] for option in chosen)
         else:
-            validated_data['point_total'] = criterion.points * (num_correct_answer == len(user_choices))
+            validated_data['point_total'] = criterion.points * all(option["is_correct"] for option in chosen)
 
 
 class RadioPointRecordSerializer(PointRecordSerializer):
@@ -144,8 +137,8 @@ class RadioPointRecordSerializer(PointRecordSerializer):
     def calculate_points(self, validated_data):
         criterion = self.get_contest_criterion(validated_data)
         user_choice = validated_data['choice']
-        chosen_option = next((option for option in criterion.options if option["id"] == user_choice), None)
-        validated_data['point_total'] = option_points(chosen_option, criterion.points) if chosen_option else 0
+        validated_data['point_total'] = next(
+            (option["points"] for option in criterion.options if option["id"] == user_choice), 0)
 
 
 class CheckboxPointRecordSerializer(PointRecordSerializer):
