@@ -15,6 +15,7 @@ from django.conf import settings
 logger = logging.getLogger(__name__)
 
 MAX_LOGGED_ERROR_CHARS = 300
+MAX_TOOL_CALLS_PER_ROUND = 4  # the calls of one round beyond it are dropped before the replay is built
 
 
 class LLMError(Exception):
@@ -97,7 +98,7 @@ def generate(system_prompt, messages, tools, allow_tools=True, timeout_seconds=N
     text = (getattr(message, "content", None) or "").strip()
     finish_reason = getattr(choice, "finish_reason", None)
     calls, replay = [], []
-    for call in getattr(message, "tool_calls", None) or []:
+    for call in (getattr(message, "tool_calls", None) or [])[:MAX_TOOL_CALLS_PER_ROUND]:
         if call.type != "function":
             continue
         arguments, problem = _parse_arguments(call.function.arguments)
