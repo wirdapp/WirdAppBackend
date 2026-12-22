@@ -1,3 +1,5 @@
+import uuid
+
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
@@ -43,12 +45,89 @@ class CheckboxCriterionSerializer(ContestCriterionSerializer):
         model = CheckboxCriterion
 
 
-class MultiCheckboxCriterionSerializer(ContestCriterionSerializer):
+MIN_OPTIONS, MAX_OPTIONS = 2, 12
+MAX_OPTION_LABEL_LENGTH = 100
+MAX_OPTION_ID_LENGTH = 200  # the member records store the chosen ids in CharField(max_length=200)
+MAX_OPTION_POINTS = 1000
+
+
+def normalize_options(options):
+    """Validate the options of a radio/multi checkbox criterion and return them in their stored shape:
+    {"id", "label", "is_correct"[, "points"]}. Unknown keys are dropped and missing ids are generated.
+    The options are in EXPLICIT mode when any of them has `points` (then all of them must, and `is_correct` is
+    derived as points > 0), otherwise in LEGACY mode (`is_correct` is taken from the request)."""
+    if not isinstance(options, list) or not MIN_OPTIONS <= len(options) <= MAX_OPTIONS:
+        raise ValidationError(gettext("options must be a list of %(min)d to %(max)d items")
+                              % {"min": MIN_OPTIONS, "max": MAX_OPTIONS})
+    explicit = any(isinstance(option, dict) and option.get("points") is not None for option in options)
+    errors, normalized, seen_ids = [], [], set()
+    for number, option in enumerate(options, start=1):
+        prefix = gettext("Option %(number)d: ") % {"number": number}
+        if not isinstance(option, dict):
+            errors.append(prefix + gettext("must be an object"))
+            continue
+        label = option.get("label")
+        if not isinstance(label, str) or not label.strip():
+            errors.append(prefix + gettext("label is required"))
+        elif len(label.strip()) > MAX_OPTION_LABEL_LENGTH:
+            errors.append(prefix + gettext("label must be at most %(max)d characters")
+                          % {"max": MAX_OPTION_LABEL_LENGTH})
+        option_id = option.get("id")
+        if option_id in (None, ""):
+            option_id = str(uuid.uuid4())
+        elif not isinstance(option_id, str) or len(option_id) > MAX_OPTION_ID_LENGTH:
+            errors.append(prefix + gettext("id must be a string of at most %(max)d characters")
+                          % {"max": MAX_OPTION_ID_LENGTH})
+        elif option_id in seen_ids:
+            errors.append(prefix + gettext("id is duplicated"))
+        else:
+            seen_ids.add(option_id)
+        clean = {"id": option_id, "label": label.strip() if isinstance(label, str) else label}
+        if explicit:
+            points = option.get("points")
+            if points is None:
+                errors.append(prefix + gettext("points is required when any option has points"))
+            elif isinstance(points, bool) or not isinstance(points, int) or abs(points) > MAX_OPTION_POINTS:
+                errors.append(prefix + gettext("points must be an integer between %(min)d and %(max)d")
+                              % {"min": -MAX_OPTION_POINTS, "max": MAX_OPTION_POINTS})
+            else:
+                clean["is_correct"] = points > 0
+                clean["points"] = points
+        else:
+            clean["is_correct"] = option.get("is_correct", False)
+            if not isinstance(clean["is_correct"], bool):
+                errors.append(prefix + gettext("is_correct must be true or false"))
+        normalized.append(clean)
+    if not errors and not any(option["is_correct"] for option in normalized):
+        errors.append(gettext("at least one option must have points greater than 0") if explicit
+                      else gettext("at least one option must be correct"))
+    if errors:
+        raise ValidationError(errors)
+    return normalized
+
+
+class OptionsCriterionSerializer(ContestCriterionSerializer):
+    multiple_choice = False
+
+    def validate_options(self, options):
+        return normalize_options(options)
+
+    def validate(self, attrs):
+        # In EXPLICIT mode the criterion's `points` is always its maximum, whatever the request says
+        options = attrs.get("options", getattr(self.instance, "options", None))
+        if options and has_option_points(options) and ("options" in attrs or "points" in attrs):
+            attrs["points"] = explicit_max_points(options, self.multiple_choice)
+        return super().validate(attrs)
+
+
+class MultiCheckboxCriterionSerializer(OptionsCriterionSerializer):
+    multiple_choice = True
+
     class Meta(ContestCriterionSerializer.Meta):
         model = MultiCheckboxCriterion
 
 
-class RadioCriterionSerializer(ContestCriterionSerializer):
+class RadioCriterionSerializer(OptionsCriterionSerializer):
     class Meta(ContestCriterionSerializer.Meta):
         model = RadioCriterion
 

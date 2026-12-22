@@ -9,6 +9,25 @@ from polymorphic.models import PolymorphicModel
 from core.models import Person, Contest, ContestPerson
 
 
+def has_option_points(options):
+    """EXPLICIT scoring mode: the options carry their own `points`. Otherwise it is the LEGACY mode, where a correct
+    option pays the criterion's `points`."""
+    return any("points" in option for option in options)
+
+
+def option_points(option, criterion_points):
+    """Points earned by choosing this option."""
+    if "points" in option:
+        return option["points"]
+    return criterion_points if option["is_correct"] else 0
+
+
+def explicit_max_points(options, multiple):
+    """Maximum of an EXPLICIT criterion: the best option (radio) or the sum of the positive options (multi)."""
+    positive_points = [max(0, option["points"]) for option in options]
+    return sum(positive_points) if multiple else max(positive_points)
+
+
 class Section(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     label = models.CharField(default='', max_length=120)
@@ -60,6 +79,8 @@ class MultiCheckboxCriterion(ContestCriterion):
 
     @cached_property
     def maximum_possible_points(self):
+        if has_option_points(self.options):
+            return explicit_max_points(self.options, multiple=True)
         if self.partial_points:
             return sum(op["is_correct"] for op in self.options) * self.points
         else:
@@ -68,6 +89,12 @@ class MultiCheckboxCriterion(ContestCriterion):
 
 class RadioCriterion(ContestCriterion):
     options = models.JSONField()
+
+    @cached_property
+    def maximum_possible_points(self):
+        if has_option_points(self.options):
+            return explicit_max_points(self.options, multiple=False)
+        return self.points
 
 
 # None
