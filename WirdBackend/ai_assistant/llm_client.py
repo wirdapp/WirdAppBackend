@@ -60,13 +60,16 @@ def _describe(error):
     return re.sub(r"sk-[A-Za-z0-9_*.-]+", "sk-***", text)[:MAX_LOGGED_ERROR_CHARS]
 
 
-def _parse_arguments(raw):
-    """Returns (arguments, error): the model sends the arguments as a JSON string that may be empty or malformed"""
+def _parse_arguments(raw, cut):
+    """Returns (arguments, error): the model sends the arguments as a JSON string that may be empty or malformed
+    (`cut`: the reply stopped at the output token limit, so the arguments are incomplete)"""
     if raw is None or not str(raw).strip():
         return {}, None
     try:
         arguments = json.loads(raw)
     except ValueError:
+        if cut:
+            return {}, "Your reply was cut before the tool arguments were complete. Call the tool again with less data."
         return {}, "The tool arguments were not valid JSON. Call the tool again with a valid JSON object."
     if not isinstance(arguments, dict):
         return {}, "The tool arguments must be a JSON object. Call the tool again with a valid JSON object."
@@ -99,16 +102,18 @@ def generate(system_prompt, messages, tools, allow_tools=True, timeout_seconds=N
     choice = (getattr(response, "choices", None) or [None])[0]
     message = getattr(choice, "message", None)
     text = (getattr(message, "content", None) or "").strip()
+    finish_reason = getattr(choice, "finish_reason", None)
+    if finish_reason == "length":
+        logger.warning("OpenAI reply cut at the output token limit")
     calls, replay = [], []
     for call in (getattr(message, "tool_calls", None) or [])[:MAX_TOOL_CALLS_PER_TURN]:
         if call.type != "function":
             continue
-        arguments, problem = _parse_arguments(call.function.arguments)
+        arguments, problem = _parse_arguments(call.function.arguments, finish_reason == "length")
         calls.append(ToolCall(call.function.name, arguments, call.id, problem))
         replay.append({"id": call.id, "type": "function",
                        "function": {"name": call.function.name, "arguments": call.function.arguments or "{}"}})
     if not text and not calls:
-        finish_reason = getattr(choice, "finish_reason", None)
         logger.warning("OpenAI returned no answer (finish reason: %s)", finish_reason)
         raise LLMError(f"empty answer from the model (finish reason: {finish_reason})")
     assistant_message = {"role": "assistant", "content": text or None}

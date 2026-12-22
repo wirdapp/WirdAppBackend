@@ -25,7 +25,7 @@ MAX_TOOL_ITERATIONS = 4  # model rounds with tool calls per answer
 HISTORY_MESSAGES = 10  # last messages of the contest thread sent as context
 MAX_ANSWER_CHARS = 1500  # of an answer sent back as context, answers can be long (the user messages are limited)
 MAX_ANSWER_TOKENS = 15000  # prompt and completion tokens of an answer after which the model has to give its answer
-ARABIC_LETTER, LATIN_LETTER = re.compile("[\u0600-\u06FF]"), re.compile("[A-Za-z]")
+ARABIC_LETTER, LATIN_LETTER = re.compile("[\u0621-\u064A\u066E-\u06D3]"), re.compile("[A-Za-z]")
 
 SYSTEM_PROMPT = """\
 You are the analytics assistant of a contest on the Wird platform. You help the contest owner and super admins \
@@ -110,22 +110,29 @@ def _context_text(message):
     return message.content[:MAX_ANSWER_CHARS] if message.role == AIChatMessage.Role.ASSISTANT else message.content
 
 
-def _language(text):
-    """The language of the last user message, as the model follows the language of the history instead"""
-    return "Arabic" if len(ARABIC_LETTER.findall(text)) > len(LATIN_LETTER.findall(text)) else "English"
+def _language(messages):
+    """The language of the last user message that has letters (digits and emojis have none), as the model follows the
+    language of the history instead"""
+    for message in reversed(messages):
+        if message["role"] == AIChatMessage.Role.USER:
+            text = message["content"]
+            arabic, latin = len(ARABIC_LETTER.findall(text)), len(LATIN_LETTER.findall(text))
+            if arabic or latin:
+                return "Arabic" if arabic > latin else "English"
+    return "English"
 
 
-def _contest_facts(contest, last_message):
+def _contest_facts(contest, messages):
     return {"role": "system", "content": CONTEST_FACTS.format(
         contest_name=contest.name, today=timezone.localdate().isoformat(), start_date=contest.start_date.isoformat(),
-        end_date=contest.end_date.isoformat(), language=_language(last_message))}
+        end_date=contest.end_date.isoformat(), language=_language(messages))}
 
 
 def _run_model(contest, messages):
     """Lets the model call the tools for at most MAX_TOOL_ITERATIONS rounds.
     Returns (answer, tool call trace, what the answer cost: model_calls, prompt_tokens, cached_tokens...)"""
     declarations, trace = tools.declarations(), []
-    messages.append(_contest_facts(contest, messages[-1]["content"]))
+    messages.append(_contest_facts(contest, messages))
     deadline, cost = time.monotonic() + settings.AI_TIMEOUT_SECONDS, Counter()
 
     def generate(allow_tools):
