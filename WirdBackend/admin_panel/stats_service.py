@@ -170,9 +170,10 @@ def members_stats(contest, start_date=None, end_date=None, search=None, ordering
                                           | Q(person__last_name__icontains=term))
 
     offset = (page - 1) * page_size
-    rows = _with_stats(participants, start, end, scope_groups).order_by(key, "person__username", "id")[offset:offset + page_size]
+    ordered = _with_stats(participants, start, end, scope_groups).order_by(key, "person__username", "id")
     ranks = _ranks(contest, start, end)
-    return {"count": participants.count(), "results": [_member_json(row, ranks) for row in rows]}
+    return {"count": participants.count(),
+            "results": [_member_json(row, ranks) for row in ordered[offset:offset + page_size]]}
 
 
 def _criteria(contest):
