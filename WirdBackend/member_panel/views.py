@@ -4,6 +4,7 @@ from gettext import gettext
 from rest_framework import views
 from rest_framework import viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from admin_panel import member_views as admin_member_views
@@ -16,7 +17,7 @@ from core.serializers import ContestSerializer
 from core.util_classes import CustomPermissionsMixin, BulkCreateModelMixin, BulkUpdateModelMixin
 from core.util_methods import get_current_contest_person
 from member_panel.models import PointRecord
-from member_panel.serializers import PolymorphicPointRecordSerializer
+from member_panel.serializers import PolymorphicPointRecordSerializer, PointRecordSerializer
 from drf_spectacular.utils import extend_schema, inline_serializer
 from member_panel.api_schemas import announcements_api_response, leaderboard_api_response
 
@@ -35,6 +36,17 @@ class MemberPointRecordViewSet(CustomPermissionsMixin, BulkCreateModelMixin, Bul
         context['record_date'] = self.kwargs["date"]
         context['person'] = util_methods.get_current_contest_person(self.request).id
         return context
+
+    def perform_destroy(self, instance):
+        # Same rules as PATCH/PUT: no changes in a readonly contest or outside the allowed recording window.
+        rules = PointRecordSerializer(context=self.get_serializer_context())
+        try:
+            rules.validate({})
+            rules.validate_record_date(instance.record_date)
+        except ValidationError as e:
+            errors = e.detail if isinstance(e.detail, dict) else {"record_date": e.detail}
+            raise ValidationError({field: msgs if isinstance(msgs, list) else [msgs] for field, msgs in errors.items()})
+        instance.delete()
 
     @action(detail=False, methods=['patch', 'put'])
     def bulk_update(self, request, *args, **kwargs):

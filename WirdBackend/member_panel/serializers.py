@@ -29,6 +29,8 @@ class PointRecordSerializer(serializers.ModelSerializer):
             return validated_data["contest_criterion"]
         elif self.partial and self.instance:
             return self.instance.contest_criterion
+        elif "contest_criterion" not in self.initial_data:
+            raise ValidationError(gettext("contest_criterion is required"))
         else:
             return self.fields["contest_criterion"].to_internal_value(self.initial_data["contest_criterion"])
 
