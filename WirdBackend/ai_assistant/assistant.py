@@ -101,8 +101,10 @@ TOOL_SPECS = [
                   "(SEVERAL options), UserInputCriterion (free text). label, description, points (Number: per unit; "
                   "Checkbox: when done). Number: lower_bound, upper_bound. Checkbox: checked_label, unchecked_label "
                   "(at most 15 characters). Radio and MultiCheckbox: options, the full list of {label, points}, "
-                  "negative points penalise. MultiCheckbox: partial_points (true: the chosen options are summed, "
-                  "false: all or nothing for `points`). UserInput: allow_multiline. Also visible, active.")},
+                  "positive points mark a correct option, 0 or negative a wrong one (negative is a penalty). "
+                  "MultiCheckbox: partial_points (true: the chosen options are summed, false: `points` only for "
+                  "choosing exactly the correct options, no penalties). UserInput: allow_multiline. Also visible, "
+                  "active.")},
           }}}}, ["items"]),
 ]
 
