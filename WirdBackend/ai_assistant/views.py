@@ -8,11 +8,14 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext
 from rest_framework import serializers, status
+from rest_framework.exceptions import ValidationError
+from rest_framework.generics import get_object_or_404
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ai_assistant.assistant import answer
 from ai_assistant.models import AIChatMessage
+from ai_assistant.proposals import save_items
 from core import util_methods
 from core.models import Contest
 from core.permissions import IsContestSuperAdmin
@@ -87,7 +90,7 @@ class AIChatView(AIView):
                                                         role=AIChatMessage.Role.USER,
                                                         content=chat_input.validated_data["message"])
         try:
-            content = answer(contest)  # outside of the transaction: nothing is locked while we wait for OpenAI
+            content, proposal = answer(request, contest)  # outside of the transaction: nothing is locked while we wait for OpenAI
         except BaseException as error:  # BaseException: a worker stopped by gunicorn (SystemExit) refunds as well
             user_message.delete()  # the slot is given back
             if not isinstance(error, openai.OpenAIError):
@@ -96,7 +99,32 @@ class AIChatView(AIView):
             return _error(status.HTTP_502_BAD_GATEWAY, "ai_unavailable",
                           gettext("The AI assistant could not answer, please try again"))
         assistant_message = AIChatMessage.objects.create(contest=contest, role=AIChatMessage.Role.ASSISTANT,
-                                                         content=content)
+                                                         content=content, proposal=proposal)
         return Response({"user_message": AIChatMessageSerializer(user_message).data,
                          "assistant_message": AIChatMessageSerializer(assistant_message).data,
                          "usage": _usage(contest)})
+
+
+class AIProposalView(AIView):
+    """Applies or dismisses a pending proposal. One that is not pending any more is just returned."""
+
+    def post(self, request, message_id, apply, **kwargs):
+        contest = util_methods.get_current_contest(request)
+        with transaction.atomic():  # the row lock makes a double click apply once
+            message = get_object_or_404(AIChatMessage.objects.select_for_update(), id=message_id, contest=contest,
+                                        proposal__isnull=False)
+            if message.proposal["status"] == "pending":
+                items = message.proposal["items"]
+                if apply:
+                    try:
+                        save_items(request, items, commit=True)
+                    except ValidationError as error:
+                        labels = ", ".join(items[index].get("label") or items[index]["criterion"]["label"]
+                                           for index in error.detail)
+                        return Response({"detail": gettext(
+                            "The contest changed since this proposal was made (%(labels)s). Nothing was changed, ask "
+                            "the assistant for a new one") % {"labels": labels}},
+                            status=status.HTTP_400_BAD_REQUEST)
+                message.proposal = {**message.proposal, "status": "applied" if apply else "dismissed"}
+                message.save(update_fields=["proposal"])
+        return Response({"proposal": message.proposal})

@@ -131,6 +131,11 @@ msgstr "The daily limit of AI messages of this contest is reached"
 msgid "The AI assistant could not answer, please try again"
 msgstr "The AI assistant could not answer, please try again"
 
+#: ai_assistant/views.py
+#, python-format
+msgid "The contest changed since this proposal was made (%(labels)s). Nothing was changed, ask the assistant for a new one"
+msgstr "The contest changed since this proposal was made (%(labels)s). Nothing was changed, ask the assistant for a new one"
+
 #: core/models.py:27
 msgid "readonly_mode"
 msgstr "In the Read Only mode members can't score points, they can only see it"

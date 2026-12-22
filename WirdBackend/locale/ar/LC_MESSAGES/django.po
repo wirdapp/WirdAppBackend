@@ -132,6 +132,11 @@ msgstr "انتهى الحد اليومي لرسائل المساعد الذكي 
 msgid "The AI assistant could not answer, please try again"
 msgstr "لم يتمكن المساعد الذكي من الإجابة، يُرجى المحاولة مرة أخرى"
 
+#: ai_assistant/views.py
+#, python-format
+msgid "The contest changed since this proposal was made (%(labels)s). Nothing was changed, ask the assistant for a new one"
+msgstr "تغيّرت المسابقة بعد إعداد هذا الاقتراح (%(labels)s). لم يتغير شيء، اطلب من المساعد اقتراحًا جديدًا"
+
 #: core/models.py:27
 msgid "readonly_mode"
 msgstr ""

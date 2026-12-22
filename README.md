@@ -23,8 +23,9 @@ login IP (GeoLite database)", which only fills empty countries.
 
 ## AI assistant
 
-Contest owners and super admins can ask a read-only analytics assistant (OpenAI, function calling over the contest
-stats) at `/admin_panel/<contest_id>/ai/`. The conversation is shared per contest.
+Contest owners and super admins can ask an assistant (OpenAI, function calling over the contest stats and criteria)
+at `/admin_panel/<contest_id>/ai/`. It only reads; criteria it proposes are saved when a human clicks Apply. The
+conversation is shared per contest.
 
 | Env var | Purpose | Default |
 | --- | --- | --- |
