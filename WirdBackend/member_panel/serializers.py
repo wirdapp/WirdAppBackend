@@ -116,11 +116,12 @@ class MultiCheckboxPointRecordSerializer(PointRecordSerializer):
 
     def calculate_points(self, validated_data):
         criterion = self.get_contest_criterion(validated_data)
-        chosen = [option for option in criterion.options if option["id"] in validated_data['choices']]
+        choices = set(validated_data['choices'])
         if criterion.partial_points:
-            validated_data['point_total'] = sum(option["points"] for option in chosen)
-        else:
-            validated_data['point_total'] = criterion.points * all(option["is_correct"] for option in chosen)
+            validated_data['point_total'] = sum(o["points"] for o in criterion.options if o["id"] in choices)
+        else:  # all or nothing: exactly the correct options, and at least one must exist
+            correct = {o["id"] for o in criterion.options if o["is_correct"]}
+            validated_data['point_total'] = criterion.points * bool(correct and choices == correct)
 
 
 class RadioPointRecordSerializer(PointRecordSerializer):
