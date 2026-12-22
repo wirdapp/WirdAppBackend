@@ -22,6 +22,7 @@ MAX_ITEMS = 20
 MAX_SUMMARY_CHARS = 300
 MAX_OPTIONS = 12
 MAX_OPTION_LABEL_CHARS = 100
+MAX_OPTION_POINTS = 1000  # also the limit of the option points contract
 
 PENDING, APPLIED, DISMISSED = "pending", "applied", "dismissed"
 
@@ -71,30 +72,25 @@ def _normalize_section_ref(raw):
     return {"id": None, "label": label.strip()}, []
 
 
-def _normalize_options(options, resource_type):
-    """Options are written by the model as [{label, is_correct}], the ids the members' answers refer to are generated"""
+def _normalize_options(options):
+    """The model writes options as [{label, points}]. The ids that the members' answers refer to are generated and
+    is_correct follows from the points (the shape of the option points contract: an option scores when points > 0)"""
     if not isinstance(options, list) or not all(isinstance(option, dict) for option in options):
-        return None, [gettext("options must be a list of {label, is_correct} objects")]
+        return None, [gettext("options must be a list of {label, points} objects")]
     if not 2 <= len(options) <= MAX_OPTIONS:
         return None, [gettext("options must have between 2 and %(max)d entries") % {"max": MAX_OPTIONS}]
-    cleaned, errors = [], []
+    cleaned = []
     for option in options:
-        label, correct = option.get("label"), option.get("is_correct", False)
+        label, points = option.get("label"), util_methods.to_int(option.get("points"))
         if not isinstance(label, str) or not label.strip() or len(label.strip()) > MAX_OPTION_LABEL_CHARS:
-            errors.append(gettext("every option needs a label of at most %(max)d characters")
-                          % {"max": MAX_OPTION_LABEL_CHARS})
-            break
-        if not isinstance(correct, bool):
-            errors.append(gettext("option.is_correct must be true or false"))
-            break
-        cleaned.append({"id": str(uuid.uuid4()), "label": label.strip(), "is_correct": correct})
-    if errors:
-        return None, errors
-    correct_count = sum(option["is_correct"] for option in cleaned)
-    if resource_type == "RadioCriterion" and correct_count != 1:
-        return None, [gettext("a radio criterion needs exactly one correct option")]
-    if resource_type == "MultiCheckboxCriterion" and correct_count < 1:
-        return None, [gettext("a multi checkbox criterion needs at least one correct option")]
+            return None, [gettext("every option needs a label of at most %(max)d characters")
+                          % {"max": MAX_OPTION_LABEL_CHARS}]
+        if points is None or abs(points) > MAX_OPTION_POINTS:
+            return None, [gettext("every option needs integer points between -%(max)d and %(max)d")
+                          % {"max": MAX_OPTION_POINTS}]
+        cleaned.append({"id": str(uuid.uuid4()), "label": label.strip(), "points": points, "is_correct": points > 0})
+    if not any(option["is_correct"] for option in cleaned):
+        return None, [gettext("at least one option needs points above 0")]
     return cleaned, []
 
 
@@ -117,9 +113,12 @@ def _normalize_criterion(raw):
     payload = {**raw, "resourcetype": resource_type}
     errors = {}
     if "options" in allowed:
-        payload["options"], option_errors = _normalize_options(raw.get("options"), resource_type)
+        payload["options"], option_errors = _normalize_options(raw.get("options"))
         if option_errors:
             errors["options"] = option_errors
+        else:  # the best score: the highest option of a radio, the sum of the scoring options of a multi checkbox
+            scores = [option["points"] for option in payload["options"]]
+            payload["points"] = max(scores) if resource_type == "RadioCriterion" else sum(p for p in scores if p > 0)
     if resource_type == "NumberCriterion":
         lower, upper = util_methods.to_int(raw.get("lower_bound", 0)), util_methods.to_int(raw.get("upper_bound", 20))
         if lower is not None and upper is not None and upper <= lower:

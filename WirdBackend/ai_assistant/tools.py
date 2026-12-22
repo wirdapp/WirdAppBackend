@@ -104,16 +104,16 @@ def _criterion_schema():
         "properties": {
             "resourcetype": {"type": "string", "enum": list(proposals.CRITERION_TYPES),
                              "description": "NumberCriterion: a number the member enters, between lower_bound and "
-                                            "upper_bound. CheckboxCriterion: done or not done. RadioCriterion: pick "
-                                            "one option, exactly one is correct. MultiCheckboxCriterion: pick several "
-                                            "options, one or more are correct. UserInputCriterion: free text."},
+                                            "upper_bound. CheckboxCriterion: done or not done. RadioCriterion: the "
+                                            "member picks ONE option and gets its points. MultiCheckboxCriterion: "
+                                            "the member picks SEVERAL options and gets the sum of their points. "
+                                            "UserInputCriterion: free text."},
             "label": {"type": "string", "description": "Title shown to members, at most 128 characters."},
             "description": {"type": "string", "description": "One sentence telling members what to record, at most "
                                                               "256 characters. Never empty."},
             "points": {"type": "integer",
-                       "description": "Points. NumberCriterion: per unit entered. CheckboxCriterion: when checked. "
-                                      "RadioCriterion: for the correct option. MultiCheckboxCriterion: per correct "
-                                      "option when partial_points, else all or nothing."},
+                       "description": "NumberCriterion: points per unit entered. CheckboxCriterion: points when "
+                                      "checked. Radio and MultiCheckbox: send 0, the points are those of the options."},
             "lower_bound": {"type": "integer",
                             "description": "NumberCriterion only. Smallest allowed number, default 0."},
             "upper_bound": {"type": "integer", "description": "NumberCriterion only. Largest allowed number, must be "
@@ -122,13 +122,14 @@ def _criterion_schema():
                                                                "most 15 characters (like Yes)."},
             "unchecked_label": {"type": "string", "description": "CheckboxCriterion only. Text of the unchecked state, "
                                                                  "at most 15 characters (like No)."},
-            "options": {"type": "array", "description": "RadioCriterion (2 to 12, exactly one correct) and "
-                                                        "MultiCheckboxCriterion (2 to 12, at least one correct).",
+            "options": {"type": "array", "description": "RadioCriterion and MultiCheckboxCriterion only, 2 to 12. "
+                                                        "`points` is what the member gets for choosing the option: "
+                                                        "any integer, options can differ and several can score, 0 for "
+                                                        "an option that scores nothing, negative to penalise it. At "
+                                                        "least one option must have points above 0.",
                         "items": {"type": "object", "properties": {"label": {"type": "string"},
-                                                                    "is_correct": {"type": "boolean"}},
-                                  "required": ["label", "is_correct"]}},
-            "partial_points": {"type": "boolean", "description": "MultiCheckboxCriterion only. Points per correct "
-                                                                 "option instead of all or nothing. Default false."},
+                                                                    "points": {"type": "integer"}},
+                                  "required": ["label", "points"]}},
             "allow_multiline": {"type": "boolean", "description": "UserInputCriterion only. Long text answers."},
         },
         "required": ["resourcetype", "label", "description", "points"],
