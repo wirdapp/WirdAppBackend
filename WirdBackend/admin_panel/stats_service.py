@@ -1,6 +1,11 @@
 """
 Contest statistics for the admin dashboard and the AI tools: JSON friendly dicts, aggregated in the database.
-Invalid input raises StatsValueError and an unknown member or group StatsNotFound, the callers translate them.
+Invalid input raises StatsValueError, an unknown member or group StatsNotFound and a member outside the scope
+StatsForbidden, the callers translate them.
+
+The functions see the whole contest by default. A caller that must show less (the views for a plain admin) passes
+`scope_groups`, a Group queryset: only the people of those groups and those groups are then reported, while the
+ranks stay the contest-wide ones so that they do not change with who is looking.
 """
 import uuid
 from bisect import bisect_right
@@ -30,6 +35,10 @@ class StatsValueError(ValueError):
 
 class StatsNotFound(LookupError):
     """The requested member/group does not exist in this contest."""
+
+
+class StatsForbidden(PermissionError):
+    """The requested member exists but is not in the scope_groups of the caller."""
 
 
 def _parse_date(value, name):
@@ -78,6 +87,16 @@ def _row(rows, key, *fields):
 
 def _participants(contest):
     return ContestPerson.objects.filter(contest=contest, contest_role=MEMBER)
+
+
+def _groups(contest, scope_groups=None):
+    groups = Group.objects.filter(contest=contest)
+    return groups if scope_groups is None else groups.filter(id__in=scope_groups)
+
+
+def _people_of(scope_groups):
+    """Ids of everybody enrolled in the groups, whatever their role in the group"""
+    return ContestPersonGroup.objects.filter(group__in=scope_groups).values("contest_person_id")
 
 
 def _participant_records(contest, start, end):
@@ -152,9 +171,10 @@ def _member_json(contest_person, groups, ranks):
     }
 
 
-def _groups_of(contest_person_ids):
+def _groups_of(contest_person_ids, scope_groups=None):
     memberships = (ContestPersonGroup.objects
                    .filter(contest_person_id__in=contest_person_ids, group_role=GROUP_MEMBER)
+                   .filter(**({} if scope_groups is None else {"group__in": scope_groups}))
                    .values("contest_person_id", "group_id", "group__name").order_by("group__name", "group_id"))
     groups = {}
     for membership in memberships:
@@ -194,16 +214,18 @@ def _member_ordering(ordering):
 
 
 def members_stats(contest, start_date=None, end_date=None, search=None, ordering=None, group_id=None, page=None,
-                  page_size=None):
+                  page_size=None, scope_groups=None):
     start, end = resolve_date_range(contest, start_date, end_date)
     order_by = _member_ordering(ordering)
     page = _positive_int(page, "page", 1)
     page_size = _positive_int(page_size, "page_size", DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE)
 
     participants = _participants(contest).select_related("person")
+    if scope_groups is not None:
+        participants = participants.filter(id__in=_people_of(scope_groups))
     if group_id not in (None, ""):
         group_id = _parse_uuid(group_id, gettext("group"))
-        if not Group.objects.filter(id=group_id, contest=contest).exists():
+        if not _groups(contest, scope_groups).filter(id=group_id).exists():
             raise StatsNotFound(gettext("group not found"))
         group_members = ContestPersonGroup.objects.filter(group_id=group_id, group_role=GROUP_MEMBER)
         participants = participants.filter(id__in=group_members.values("contest_person_id"))
@@ -216,7 +238,7 @@ def members_stats(contest, start_date=None, end_date=None, search=None, ordering
     offset = (page - 1) * page_size
     rows = list(participants.annotate(**_member_annotations(start, end)).order_by(*order_by)[offset:offset + page_size])
     ranks = _ranks(contest, start, end, [row.total_points for row in rows])
-    groups = _groups_of([row.id for row in rows])
+    groups = _groups_of([row.id for row in rows], scope_groups)
     return {"count": count, "page": page, "page_size": page_size,
             "results": [_member_json(row, groups, ranks) for row in rows]}
 
@@ -227,9 +249,12 @@ def _criteria_info(contest):
             .order_by("section__position", "section__label", "order_in_section", "label"))
 
 
-def member_detail_stats(contest, member_id=None, start_date=None, end_date=None):
+def member_detail_stats(contest, member_id=None, start_date=None, end_date=None, scope_groups=None):
     start, end = resolve_date_range(contest, start_date, end_date)
-    member = (ContestPerson.objects.filter(contest=contest, id=_parse_uuid(member_id, gettext("member")))
+    member_id = _parse_uuid(member_id, gettext("member"))
+    if scope_groups is not None and not _people_of(scope_groups).filter(contest_person_id=member_id).exists():
+        raise StatsForbidden(gettext("this member is not in your groups"))
+    member = (ContestPerson.objects.filter(contest=contest, id=member_id)
               .select_related("person").annotate(**_member_annotations(start, end)).first())
     if member is None:
         raise StatsNotFound(gettext("member not found"))
@@ -241,7 +266,7 @@ def member_detail_stats(contest, member_id=None, start_date=None, end_date=None)
     per_day = {row["record_date"]: row for row in records.values("record_date").annotate(
         submissions=Count("id"), points=Sum("point_total"))}
     return {
-        "member": _member_json(member, _groups_of([member.id]), ranks),
+        "member": _member_json(member, _groups_of([member.id], scope_groups), ranks),
         "per_criterion": [{
             "criterion_id": str(criterion.id), "label": criterion.label, "section_label": criterion.section.label,
             "resourcetype": type(criterion).__name__,
@@ -272,7 +297,7 @@ def criteria_stats(contest, start_date=None, end_date=None):
     return result
 
 
-def groups_stats(contest, start_date=None, end_date=None):
+def groups_stats(contest, start_date=None, end_date=None, scope_groups=None):
     start, end = resolve_date_range(contest, start_date, end_date)
     # only participants in the group as members count, like models_helper.get_group_leaderboard
     member_of_group = Q(contestpersongroup__group_role=GROUP_MEMBER,
@@ -292,6 +317,10 @@ def groups_stats(contest, start_date=None, end_date=None):
                        "average_points_per_member": _round(group.total_points, group.participants_count),
                        "submissions_count": group.submissions_count,
                        "rank": result[-1]["rank"] if tied else position})
+    # the ranks above are among all the groups, the same whoever looks
+    if scope_groups is not None:
+        visible = {str(pk) for pk in _groups(contest, scope_groups).values_list("id", flat=True)}
+        result = [row for row in result if row["id"] in visible]
     return result
 
 
