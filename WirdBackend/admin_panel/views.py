@@ -85,8 +85,7 @@ class ContestPersonGroupView(BulkCreateModelMixin, viewsets.ModelViewSet):
 
     def get_queryset(self):
         group_id = self.kwargs.get("group_pk")
-        contest = util_methods.get_current_contest(self.request)
-        return ContestPersonGroup.objects.filter(group__id=group_id, group__contest=contest)
+        return ContestPersonGroup.objects.filter(group__id=group_id)
 
     def check_object_permissions(self, request, obj):
         user_role = util_methods.get_current_user_contest_role(request)
