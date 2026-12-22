@@ -209,6 +209,8 @@ AUTH_KIT = {
 }
 
 # Social account providers
+SOCIALACCOUNT_ADAPTER = 'core.auth_views.SocialAccountAdapter'
+
 SOCIALACCOUNT_PROVIDERS = {
     'google': {
         'SCOPE': ['profile', 'email'],
@@ -291,10 +293,8 @@ ACCOUNT_SIGNUP_REDIRECT_URL = "/"
 # Firebase
 FIREBASE_CREDENTIALS_PATH = os.environ.get('FIREBASE_CREDENTIALS_PATH', 'firebase_credentials.json')
 
-# Member country, set at sign-up: Cloudflare country header first, else a lookup of the IP in the local GeoLite2 database
-# (a file provided by the server owner, it is not part of the repository)
-GEO_COUNTRY_HEADER = os.environ.get('GEO_COUNTRY_HEADER', 'CF-IPCountry')
-GEOIP_DB_PATH = os.environ.get('GEOIP_DB_PATH', os.path.join(BASE_DIR, 'geoip', 'GeoLite2-Country.mmdb'))
+# GeoLite2 database for the member country, provided by the server owner (not part of the repository)
+GEOIP_PATH = os.environ.get('GEOIP_DB_PATH', os.path.join(BASE_DIR, 'geoip', 'GeoLite2-Country.mmdb'))
 
 # AI chat assistant (OpenAI). Without OPENAI_API_KEY the endpoints answer 503 and the usage reports enabled=false.
 # The openai SDK also reads OPENAI_BASE_URL from the environment.

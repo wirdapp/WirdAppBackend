@@ -17,26 +17,6 @@ def get_dates_between_two_dates(start, end):
     return [start + timedelta(days=d) for d in range((end - start).days)]
 
 
-def parse_positive_int(value, maximum=None, clamp=False):
-    """int(value) when it is at least 1 and at most `maximum` (cut down to it when `clamp`), else ValueError"""
-    number = int(value)
-    if number < 1 or (maximum and number > maximum and not clamp):
-        raise ValueError(value)
-    return min(number, maximum or number)
-
-
-def to_int(value):
-    """int(float(value)) so that 3, "3" and 3.0 are all accepted, None when it is not a finite number"""
-    try:
-        return int(float(value))
-    except (TypeError, ValueError, OverflowError):
-        return None
-
-
-def utc_iso(value):
-    return value.strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def get_username(request):
     return request.user.username
 
