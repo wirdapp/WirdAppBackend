@@ -1,24 +1,29 @@
-"""The AI assistant: one answer is a few rounds of OpenAI function calls over the data of one contest."""
+"""The AI assistant: the daily quota and the chat turn of a contest. One answer is a few rounds of OpenAI function
+calls over the data of that contest."""
 import json
 import logging
 import re
 import time
+from datetime import timedelta
 from functools import partial
 
 import openai
+from cachalot.api import cachalot_disabled
 from django.conf import settings
+from django.db import transaction
 from django.http import Http404
 from django.utils import timezone
 from rest_framework.exceptions import APIException
 
 from admin_panel import stats_service
 from ai_assistant.models import AIChatMessage
+from core.models import Contest
 
 logger = logging.getLogger(__name__)
 
 MAX_TOOL_ROUNDS = 4
 MAX_TOOL_CALLS_PER_ROUND = 4
-TIMEOUT_SECONDS = 25  # for all the rounds, below gunicorn's 30s worker timeout
+TIMEOUT_SECONDS = 25  # for all the rounds, below gunicorn's worker timeout
 HISTORY_MESSAGES = 10
 MAX_HISTORY_ANSWER_CHARS = 1500  # of an earlier answer sent back as context
 MAX_TOOL_RESULT_CHARS = 6000
@@ -77,11 +82,16 @@ TOOL_SPECS = [
     _spec("get_countries_stats", "Participants and points per country code (null when unknown).", DATES),
 ]
 
+# the only arguments of the model that reach a tool
+TOOL_PARAMETERS = {spec["function"]["name"]: set(spec["function"]["parameters"]["properties"]) for spec in TOOL_SPECS}
+
 
 def _run_tool(contest, call):
     """The result of one tool call as the text the model reads, errors included so that it can correct itself"""
     try:
-        result = TOOLS[call.function.name](contest, **json.loads(call.function.arguments or "{}"))
+        name, arguments = call.function.name, json.loads(call.function.arguments or "{}")
+        allowed = TOOL_PARAMETERS.get(name, ())
+        result = TOOLS[name](contest, **{key: value for key, value in arguments.items() if key in allowed})
     except (APIException, Http404) as error:
         result = {"error": getattr(error, "detail", str(error) or "Not found.")}
     except Exception:  # unknown tool, malformed arguments or a bug
@@ -138,3 +148,37 @@ def answer(contest):
     if not text:
         raise openai.OpenAIError("empty answer from the model")
     return text
+
+
+def usage(contest):
+    """The daily quota of the contest (UTC day), counted from the stored user messages"""
+    day_start = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)  # now() is in UTC
+    with cachalot_disabled():  # the quota must never be answered from a cache
+        used = AIChatMessage.objects.filter(contest=contest, role=AIChatMessage.Role.USER,
+                                            created_at__gte=day_start).count()
+    limit = settings.AI_DAILY_MESSAGE_LIMIT
+    return {"used": used, "limit": limit, "remaining": max(limit - used, 0),
+            "resets_at": day_start + timedelta(days=1), "enabled": bool(settings.OPENAI_API_KEY)}
+
+
+def take_slot(contest, person, content):
+    """Stores the user message, which takes a slot of the daily quota. None when the quota is used up."""
+    # the contest row lock keeps concurrent requests from taking the last slot twice
+    with transaction.atomic():
+        Contest.objects.select_for_update().get(pk=contest.pk)
+        if not usage(contest)["remaining"]:
+            return None
+        return AIChatMessage.objects.create(contest=contest, person=person, role=AIChatMessage.Role.USER,
+                                            content=content)
+
+
+def reply(user_message):
+    """Stores and returns the answer to the user message. Without an answer the message is deleted, which gives its slot
+    back, and the error is raised. Not in a transaction: nothing is locked while we wait for OpenAI."""
+    try:
+        content = answer(user_message.contest)
+    except BaseException:  # a worker stopped by gunicorn (SystemExit) refunds as well
+        user_message.delete()
+        raise
+    return AIChatMessage.objects.create(contest=user_message.contest, role=AIChatMessage.Role.ASSISTANT,
+                                        content=content)
