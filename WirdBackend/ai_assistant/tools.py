@@ -38,13 +38,9 @@ class Tool:
         return {"name": self.name, "description": self.description, "parameters": parameters}
 
 
-def _date_property(what):
-    return {"type": "string", "description": f"{what} as YYYY-MM-DD. Optional."}
-
-
 DATE_PROPERTIES = {
-    "start_date": _date_property("First day of the period to report on"),
-    "end_date": _date_property("Last day (inclusive) of the period to report on"),
+    "start_date": {"type": "string", "description": "First day, YYYY-MM-DD"},
+    "end_date": {"type": "string", "description": "Last day (inclusive), YYYY-MM-DD"},
 }
 
 
@@ -63,26 +59,23 @@ TOOLS = {tool.name: tool for tool in [
          "series.",
          DATE_PROPERTIES, stats_service.contest_overview),
     Tool("list_members",
-         "Participants with their points, rank (equal points share a rank), submissions, active days, last "
-         "submission date, country and groups. Paginated and sorted by points, highest first, unless `ordering` says "
-         "otherwise: use it to search a member by name or to get the top or bottom members.",
-         {"search": {"type": "string", "description": "Words to look for in the username, first name or last name."},
+         "Participants with points, rank (equal points share a rank), submissions, active days, last submission date, "
+         "country and groups, highest points first unless `ordering` says otherwise. Use it to search a member by name "
+         "and to get the top or bottom members (with a small page_size).",
+         {"search": {"type": "string", "description": "Text to look for in the username, first name or last name"},
           "ordering": {"type": "string", "enum": [prefix + name for name in stats_service.MEMBER_ORDERINGS
                                                   for prefix in ("", "-")],
-                       "description": "Sort order, a leading - means descending. Defaults to -total_points."},
-          "group_id": {"type": "string",
-                       "description": "Only the members of this group (an id from get_groups_stats)."},
-          "page": {"type": "integer", "minimum": 1, "description": "Page number, starting at 1."},
+                       "description": "A leading - means descending. Default -total_points"},
+          "group_id": {"type": "string", "description": "An id from get_groups_stats"},
+          "page": {"type": "integer", "minimum": 1},
           "page_size": {"type": "integer", "minimum": 1, "maximum": MAX_MEMBERS_PAGE_SIZE,
-                        "description": f"Members per page, {DEFAULT_MEMBERS_PAGE_SIZE} by default, at most "
-                                       f"{MAX_MEMBERS_PAGE_SIZE}. Use a small value to get only the top or bottom "
-                                       "members."},
+                        "description": f"Default {DEFAULT_MEMBERS_PAGE_SIZE}"},
           **DATE_PROPERTIES},
          _list_members),
     Tool("get_member_detail",
          "Points per criterion and per day of one participant, plus their rank and groups.",
          {"member_id": {"type": "string",
-                        "description": "The member's id, as returned in the `id` field of list_members."},
+                        "description": "The `id` of a member returned by list_members"},
           **DATE_PROPERTIES},
          stats_service.member_detail_stats, required=("member_id",)),
     Tool("get_criteria_stats",
