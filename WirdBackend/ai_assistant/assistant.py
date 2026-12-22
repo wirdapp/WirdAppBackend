@@ -2,6 +2,7 @@
 stats and the criteria, and proposes criteria that a human applies (see proposals.py)."""
 import json
 import logging
+import re
 import time
 from functools import partial
 
@@ -47,7 +48,7 @@ ask ONE short question instead of guessing.
 
 The contest is "{name}". It runs from {start_date} to {end_date}. Today is {today}."""
 
-# sent after the history, which the model would otherwise follow
+# sent after the history, which the model would otherwise follow. Only used for a message without letters.
 LANGUAGE_REMINDER = "Write your answer in the language of the user's last message, not of the earlier ones."
 
 DATES = {"start_date": {"type": "string", "description": "YYYY-MM-DD"},
@@ -121,6 +122,17 @@ def _run_tool(tools, contest, call):
     return text
 
 
+def _language_reminder(text):
+    """Names the language: after tool calls the model drifts back to the one of earlier messages otherwise"""
+    arabic, latin = len(re.findall("[\u0600-\u06FF]", text)), len(re.findall("[A-Za-z]", text))
+    if arabic > latin:
+        return "Write your answer in Arabic, the language of the user's last message."
+    if latin:
+        return ("The user's last message is not in Arabic: write your answer in English, unless that message is "
+                "clearly in another language.")
+    return LANGUAGE_REMINDER
+
+
 def _history(contest):
     latest = AIChatMessage.objects.filter(contest=contest).order_by("-created_at", "-id")[:HISTORY_MESSAGES]
     history = []
@@ -151,8 +163,9 @@ def answer(request, contest):
     deadline = time.monotonic() + TIMEOUT_SECONDS
     prompt = SYSTEM_PROMPT.format(name=contest.name, start_date=contest.start_date, end_date=contest.end_date,
                                   today=timezone.localdate())
-    messages = [{"role": "system", "content": prompt}, *_history(contest),
-                {"role": "system", "content": LANGUAGE_REMINDER}]
+    history = _history(contest)
+    messages = [{"role": "system", "content": prompt}, *history,
+                {"role": "system", "content": _language_reminder(history[-1]["content"])}]
     for round_number in range(MAX_TOOL_ROUNDS + 1):
         message = client.chat.completions.create(
             model=settings.OPENAI_MODEL, messages=messages, tools=TOOL_SPECS, store=False,
