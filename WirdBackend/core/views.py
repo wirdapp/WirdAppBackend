@@ -15,7 +15,6 @@ from rest_framework.response import Response
 
 from WirdBackend.settings import settings
 from core import models_helper
-from core.geo import NO_COUNTRY
 from core.serializers import *
 from core.util_classes import CustomPermissionsMixin
 from member_panel.models import PointRecord
@@ -111,8 +110,8 @@ class GeneralStatsView(views.APIView):
         today = datetime.date.today()
         last_week = util_methods.get_dates_between_two_dates(today - datetime.timedelta(days=7), today)
         submission_count = PointRecord.objects.filter(record_date__in=last_week).count()
-        countries = (Person.objects.exclude(NO_COUNTRY).values("country").annotate(country_count=Count('id'))
-                     .order_by("-country_count", "country").values("country", "country_count"))
+        countries = (Person.objects.exclude(country=None).values("country").annotate(country_count=Count('country'))
+                     .values("country", "country_count"))
         data = dict(members_count=members_count, contest_count=contest_count,
                     submission_count=submission_count, countries=countries)
         return Response(data)
