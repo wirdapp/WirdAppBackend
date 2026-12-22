@@ -29,4 +29,4 @@ class AIChatMessage(models.Model):
         indexes = [models.Index(fields=['contest', 'created_at'])]
 
     def __str__(self):
-        return f"{self.role} @ {self.contest.name}: {self.content[:50]}"
+        return f"{self.role} @ {self.contest.name}"
