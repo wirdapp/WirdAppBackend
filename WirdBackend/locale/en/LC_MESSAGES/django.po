@@ -136,6 +136,18 @@ msgstr "The AI assistant could not answer, please try again"
 msgid "The contest changed since this proposal was made (%(labels)s). Nothing was changed, ask the assistant for a new one"
 msgstr "The contest changed since this proposal was made (%(labels)s). Nothing was changed, ask the assistant for a new one"
 
+#: admin_panel/serializers.py
+msgid "upper_bound must not be below lower_bound"
+msgstr "upper_bound must not be below lower_bound"
+
+#: ai_assistant/proposals.py
+msgid "the criterion changed since the proposal was made"
+msgstr "the criterion changed since the proposal was made"
+
+#: ai_assistant/proposals.py
+msgid "no such section or criterion in this contest"
+msgstr "no such section or criterion in this contest"
+
 #: core/models.py:27
 msgid "readonly_mode"
 msgstr "In the Read Only mode members can't score points, they can only see it"

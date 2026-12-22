@@ -7,6 +7,7 @@ from core import util_methods
 from core.serializers import PersonSerializer
 from core.util_classes import ContestFilteredPrimaryKeyRelatedField, DynamicFieldsCategorySerializer
 from .models import *
+from django.utils.translation import gettext  # after the models: they export the stdlib one
 
 
 class AutoSetContestSerializer(serializers.ModelSerializer):
@@ -36,6 +37,14 @@ class ContestCriterionSerializer(DynamicFieldsCategorySerializer, AutoSetContest
 class NumberCriterionSerializer(ContestCriterionSerializer):
     class Meta(ContestCriterionSerializer.Meta):
         model = NumberCriterion
+
+    def validate(self, attrs):
+        stored = (getattr(self.instance, "lower_bound", 0), getattr(self.instance, "upper_bound", 20))
+        lower, upper = attrs.get("lower_bound", stored[0]), attrs.get("upper_bound", stored[1])
+        # stored bounds that are sent back unchanged pass, so that older criteria stay editable
+        if upper < lower and (self.instance is None or (lower, upper) != stored):
+            raise ValidationError({"upper_bound": gettext("upper_bound must not be below lower_bound")})
+        return attrs
 
 
 class CheckboxCriterionSerializer(ContestCriterionSerializer):
