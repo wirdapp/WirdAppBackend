@@ -25,12 +25,12 @@ urlpatterns = [
     path(r'results/<str:user_id>', member_views.UserResultsView.as_view(), name='ContestResultsView'),
     path('stats/overview/', StatsView.as_view(stats=stats_service.contest_overview), name='stats_overview'),
     path('stats/members/', StatsView.as_view(
-        stats=stats_service.members_stats, scoped=True,
+        stats=stats_service.members_stats,
         params={'search': 'search', 'ordering': 'ordering', 'group': 'group_id', 'page': 'page',
                 'page_size': 'page_size'}), name='stats_members'),
-    path('stats/members/<str:member_id>/', StatsView.as_view(stats=stats_service.member_detail_stats, scoped=True),
+    path('stats/members/<str:member_id>/', StatsView.as_view(stats=stats_service.member_detail_stats),
          name='stats_member_detail'),
     path('stats/criteria/', StatsView.as_view(stats=stats_service.criteria_stats), name='stats_criteria'),
-    path('stats/groups/', StatsView.as_view(stats=stats_service.groups_stats, scoped=True), name='stats_groups'),
+    path('stats/groups/', StatsView.as_view(stats=stats_service.groups_stats), name='stats_groups'),
     path('stats/countries/', StatsView.as_view(stats=stats_service.countries_stats), name='stats_countries'),
 ]

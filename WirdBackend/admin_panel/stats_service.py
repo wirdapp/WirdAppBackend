@@ -59,10 +59,6 @@ def _row(rows, key, *fields):
     return {field: row[field] if row else 0 for field in fields}
 
 
-def _participants(contest):
-    return ContestPerson.objects.filter(contest=contest, contest_role=MEMBER)
-
-
 def _people(contest_persons, scope_groups):
     """`contest_persons` limited to those enrolled in the scope_groups, whatever their role in the group"""
     if scope_groups is None:
@@ -71,20 +67,23 @@ def _people(contest_persons, scope_groups):
                                   .values("contest_person_id"))
 
 
-def _participant_records(contest, start, end):
-    """Point records (submissions) of the contest participants inside the date range"""
-    return PointRecord.objects.filter(person__contest=contest, person__contest_role=MEMBER,
-                                      record_date__range=(start, end))
+def _participants(contest, scope_groups):
+    return _people(ContestPerson.objects.filter(contest=contest, contest_role=MEMBER), scope_groups)
 
 
-def contest_overview(contest, start_date=None, end_date=None):
+def _participant_records(contest, start, end, scope_groups):
+    """Point records (submissions) of the participants inside the date range"""
+    return PointRecord.objects.filter(person__in=_participants(contest, scope_groups), record_date__range=(start, end))
+
+
+def contest_overview(contest, start_date=None, end_date=None, scope_groups=None):
     start, end = resolve_date_range(contest, start_date, end_date)
-    by_role = list(ContestPerson.objects.filter(contest=contest).values(role=F("contest_role"))
-                   .annotate(count=Count("id")).order_by("role"))
+    people = _people(ContestPerson.objects.filter(contest=contest), scope_groups)
+    by_role = list(people.values(role=F("contest_role")).annotate(count=Count("id")).order_by("role"))
     role_counts = {row["role"]: row["count"] for row in by_role}
     total_participants = role_counts.get(MEMBER, 0)
 
-    records = _participant_records(contest, start, end)
+    records = _participant_records(contest, start, end, scope_groups)
     totals = records.aggregate(
         submissions=Count("id"), points=Coalesce(Sum("point_total"), 0),
         active_last_7_days=Count("person_id", distinct=True, filter=Q(record_date__gte=end - timedelta(days=6))),
@@ -158,7 +157,7 @@ def members_stats(contest, start_date=None, end_date=None, search=None, ordering
     if page < 1 or page_size < 1:
         raise ParseError(gettext("page and page_size must be positive integers"))
 
-    participants = _people(_participants(contest), scope_groups)
+    participants = _participants(contest, scope_groups)
     if group_id:
         groups = Group.objects.filter(contest=contest) if scope_groups is None else scope_groups
         group = get_object_or_404(groups, id=group_id)
@@ -203,10 +202,10 @@ def member_detail_stats(contest, member_id, start_date=None, end_date=None, scop
     }
 
 
-def criteria_stats(contest, start_date=None, end_date=None):
+def criteria_stats(contest, start_date=None, end_date=None, scope_groups=None):
     start, end = resolve_date_range(contest, start_date, end_date)
-    total_participants = _participants(contest).count()
-    stats = {row["contest_criterion_id"]: row for row in _participant_records(contest, start, end)
+    total_participants = _participants(contest, scope_groups).count()
+    stats = {row["contest_criterion_id"]: row for row in _participant_records(contest, start, end, scope_groups)
              .values("contest_criterion_id").annotate(submissions=Count("id"), points=Sum("point_total"),
                                                       participants=Count("person_id", distinct=True))}
     result = []
@@ -243,10 +242,10 @@ def groups_stats(contest, start_date=None, end_date=None, scope_groups=None):
             for group in groups if visible is None or group.id in visible]
 
 
-def countries_stats(contest, start_date=None, end_date=None):
+def countries_stats(contest, start_date=None, end_date=None, scope_groups=None):
     start, end = resolve_date_range(contest, start_date, end_date)
     in_range = Q(contest_person_points__record_date__range=(start, end))
-    return list(_participants(contest).values(country=F("person__country"))
+    return list(_participants(contest, scope_groups).values(country=F("person__country"))
                 .annotate(members_count=Count("id", distinct=True),
                           total_points=Coalesce(Sum("contest_person_points__point_total", filter=in_range), 0))
                 .order_by("-members_count", F("country").asc(nulls_last=True)))
