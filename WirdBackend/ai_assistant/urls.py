@@ -10,7 +10,4 @@ urlpatterns = [
          name='ai_proposal_apply'),
     path('messages/<uuid:message_id>/proposal/dismiss/', views.AIProposalView.as_view(), {'apply': False},
          name='ai_proposal_dismiss'),
-    path('messages/<str:message_id>/proposal/apply/', views.AIProposalApplyView.as_view(), name='ai_proposal_apply'),
-    path('messages/<str:message_id>/proposal/dismiss/', views.AIProposalDismissView.as_view(),
-         name='ai_proposal_dismiss'),
 ]
