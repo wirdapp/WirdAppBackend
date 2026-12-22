@@ -36,6 +36,8 @@ class ModelTurn:
     tool_calls: list[ToolCall] = field(default_factory=list)
     # the assistant message to replay in the next request when there are tool calls
     message: dict = field(default_factory=dict)
+    # prompt_tokens, completion_tokens and cached_tokens (the cached part of the prompt) of the request
+    usage: dict = field(default_factory=dict)
 
 
 def tool_results_messages(results):
@@ -112,4 +114,9 @@ def generate(system_prompt, messages, tools, allow_tools=True, timeout_seconds=N
     assistant_message = {"role": "assistant", "content": text or None}
     if replay:
         assistant_message["tool_calls"] = replay
-    return ModelTurn(text=text, tool_calls=calls, message=assistant_message)
+    usage = getattr(response, "usage", None)
+    cached = getattr(getattr(usage, "prompt_tokens_details", None), "cached_tokens", 0)
+    return ModelTurn(text=text, tool_calls=calls, message=assistant_message,
+                     usage={"prompt_tokens": getattr(usage, "prompt_tokens", 0) or 0,
+                            "completion_tokens": getattr(usage, "completion_tokens", 0) or 0,
+                            "cached_tokens": cached or 0})
