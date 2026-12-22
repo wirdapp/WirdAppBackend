@@ -9,6 +9,7 @@ from core import util_methods
 from core.serializers import PersonSerializer
 from core.util_classes import ContestFilteredPrimaryKeyRelatedField, DynamicFieldsCategorySerializer
 from .models import *
+from django.utils.translation import gettext as _  # `gettext` from the models is the stdlib one
 
 
 class AutoSetContestSerializer(serializers.ModelSerializer):
@@ -57,11 +58,15 @@ class OptionSerializer(serializers.Serializer):
 
 class OptionsCriterionSerializer(ContestCriterionSerializer):
     def validate_options(self, value):
-        serializer = OptionSerializer(data=value, many=True, allow_empty=False)
+        serializer = OptionSerializer(data=value, many=True)
         serializer.is_valid(raise_exception=True)
         options = serializer.validated_data
         if len({option["id"] for option in options}) != len(options):
             raise ValidationError(gettext("option ids must be unique"))
+        # stored options that are sent back unchanged pass, so that older criteria stay editable
+        if options != getattr(self.instance, "options", None) and (
+                len(options) < 2 or not any(option["is_correct"] for option in options)):
+            raise ValidationError(_("at least 2 options are needed, one of them with positive points"))
         return options
 
 

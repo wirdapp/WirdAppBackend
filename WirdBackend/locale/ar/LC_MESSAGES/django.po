@@ -120,6 +120,10 @@ msgstr "تم العثور على مهمة تصدير حديثة بنفس نطا�
 msgid "export_job_created"
 msgstr "تم إنشاء مهمة التصدير بنجاح. يُرجى العودة لاحقًا لتنزيل الملف."
 
+#: admin_panel/serializers.py
+msgid "at least 2 options are needed, one of them with positive points"
+msgstr "يلزم خياران على الأقل، أحدهما بنقاط موجبة"
+
 #: core/models.py:27
 msgid "readonly_mode"
 msgstr ""

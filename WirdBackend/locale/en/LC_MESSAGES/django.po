@@ -119,6 +119,10 @@ msgstr "A recent export job was found."
 msgid "export_job_created"
 msgstr "Export job created successfully. Come back later to download the file."
 
+#: admin_panel/serializers.py
+msgid "at least 2 options are needed, one of them with positive points"
+msgstr "at least 2 options are needed, one of them with positive points"
+
 #: core/models.py:27
 msgid "readonly_mode"
 msgstr "In the Read Only mode members can't score points, they can only see it"
