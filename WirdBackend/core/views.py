@@ -43,10 +43,8 @@ class ContestView(CustomPermissionsMixin, viewsets.ModelViewSet):
             contest_person, _ = ContestPerson.objects.get_or_create(
                 person_id=person_id, contest=contest, defaults={'contest_role': ContestPerson.ContestRole.MEMBER}
             )
-            if contest_person.contest_role == ContestPerson.ContestRole.PENDING_MEMBER:
-                return Response(gettext("your request to join this contest is still pending approval"), 400)
-            if contest_person.contest_role == ContestPerson.ContestRole.DEACTIVATED:
-                return Response(gettext("your membership in this contest is deactivated"), 403)
+            if contest_person.contest_role >= ContestPerson.ContestRole.PENDING_MEMBER:
+                return Response(gettext("cannot join this contest or access code is wrong"), 400)
             return Response(gettext("joined the new contest"), 200)
         except Contest.DoesNotExist:
             return Response(gettext("cannot join this contest or access code is wrong"), 400)

@@ -137,14 +137,6 @@ msgstr ""
 msgid "cannot join this contest or access code is wrong"
 msgstr "Cannot join this contest or access code is wrong"
 
-#: core/views.py:47
-msgid "your request to join this contest is still pending approval"
-msgstr "Your request to join this contest is still pending approval."
-
-#: core/views.py:49
-msgid "your membership in this contest is deactivated"
-msgstr "Your membership in this contest is deactivated."
-
 #: core/views.py:101
 msgid "email sent"
 msgstr ""
