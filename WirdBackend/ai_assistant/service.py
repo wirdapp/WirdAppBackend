@@ -131,8 +131,9 @@ def _with_proposal_note(message):
     for item in proposal.get("items", []):
         section, criterion = item["section"], item["criterion"]
         where = f"section id {section['id']}" if section.get("id") else "new section"
+        options = ", ".join(f"{option['label']} ({option.get('points')})" for option in criterion.get("options", []))
         lines.append(f"- {criterion['resourcetype']} \"{criterion['label']}\", {criterion['points']} points, "
-                     f"{where} \"{section['label']}\"")
+                     f"{where} \"{section['label']}\"" + (f", options: {options}" if options else ""))
     return _context_text(message) + "\n" + "\n".join(lines) + "]"
 
 
