@@ -13,8 +13,9 @@ from core import util_methods
 
 logger = logging.getLogger(__name__)
 
-MAX_TOOL_RESULT_CHARS = 12000
-MAX_MEMBERS_PAGE_SIZE = 50
+MAX_TOOL_RESULT_CHARS = 6000
+DEFAULT_MEMBERS_PAGE_SIZE = 10
+MAX_MEMBERS_PAGE_SIZE = 20
 MAX_ARG_CHARS = 100
 
 
@@ -47,6 +48,15 @@ DATE_PROPERTIES = {
 }
 
 
+def _list_members(contest, **arguments):
+    """A page of members without the ids that the model does not need, to keep it small"""
+    page = stats_service.members_stats(contest, **{"page_size": DEFAULT_MEMBERS_PAGE_SIZE, **arguments})
+    for row in page["results"]:
+        row.pop("person_id", None)
+        row["groups"] = [group["name"] for group in row["groups"]]
+    return page
+
+
 TOOLS = {tool.name: tool for tool in [
     Tool("get_contest_overview",
          "Contest-wide numbers for a period: members by role, active members, submissions, points and a per day "
@@ -64,11 +74,11 @@ TOOLS = {tool.name: tool for tool in [
                        "description": "Only the members of this group (an id from get_groups_stats)."},
           "page": {"type": "integer", "minimum": 1, "description": "Page number, starting at 1."},
           "page_size": {"type": "integer", "minimum": 1, "maximum": MAX_MEMBERS_PAGE_SIZE,
-                        "description": f"Members per page, {stats_service.DEFAULT_PAGE_SIZE} by default, at most "
+                        "description": f"Members per page, {DEFAULT_MEMBERS_PAGE_SIZE} by default, at most "
                                        f"{MAX_MEMBERS_PAGE_SIZE}. Use a small value to get only the top or bottom "
                                        "members."},
           **DATE_PROPERTIES},
-         stats_service.members_stats),
+         _list_members),
     Tool("get_member_detail",
          "Points per criterion and per day of one participant, plus their rank and groups.",
          {"member_id": {"type": "string",

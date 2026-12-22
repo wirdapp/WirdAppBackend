@@ -15,6 +15,7 @@ from django.conf import settings
 logger = logging.getLogger(__name__)
 
 MAX_LOGGED_ERROR_CHARS = 300
+MAX_TOOL_CALLS_PER_TURN = 4  # the calls the model makes at once beyond this are ignored
 
 
 class LLMError(Exception):
@@ -84,6 +85,7 @@ def generate(system_prompt, messages, tools, allow_tools=True, timeout_seconds=N
             messages=[{"role": "system", "content": system_prompt}, *messages],
             tools=[{"type": "function", "function": tool} for tool in tools],
             tool_choice="auto" if allow_tools else "none",
+            max_completion_tokens=settings.AI_MAX_OUTPUT_TOKENS,
             store=False,
             timeout=max(float(timeout_seconds), 1.0),
             **options)
@@ -96,7 +98,7 @@ def generate(system_prompt, messages, tools, allow_tools=True, timeout_seconds=N
     message = getattr(choice, "message", None)
     text = (getattr(message, "content", None) or "").strip()
     calls, replay = [], []
-    for call in getattr(message, "tool_calls", None) or []:
+    for call in (getattr(message, "tool_calls", None) or [])[:MAX_TOOL_CALLS_PER_TURN]:
         if call.type != "function":
             continue
         arguments, problem = _parse_arguments(call.function.arguments)

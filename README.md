@@ -66,6 +66,7 @@ user messages. Without `OPENAI_API_KEY` the chat answers 503 and `usage/` report
 | `OPENAI_REASONING_EFFORT` | `reasoning_effort` sent with each request: `gpt-6-luna` accepts function tools on Chat Completions only with `none`. Set it empty (not sent) for a model without reasoning support, such as `gpt-4o` | `none` |
 | `AI_DAILY_MESSAGE_LIMIT` | User messages allowed per contest per UTC day | `10` |
 | `AI_TIMEOUT_SECONDS` | Total time budget of one answer, all model rounds included | `25` |
+| `AI_MAX_OUTPUT_TOKENS` | `max_completion_tokens` of every model request, it bounds the length of an answer | `1500` |
 
 Keep `AI_TIMEOUT_SECONDS` below the gunicorn worker timeout (30s in `gunicorn_prod.py`, sync workers), otherwise gunicorn
 kills the worker before the answer is given up. A failed or timed out answer is not counted in the daily quota.

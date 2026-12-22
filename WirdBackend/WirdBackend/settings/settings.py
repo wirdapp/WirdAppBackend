@@ -305,6 +305,7 @@ OPENAI_REASONING_EFFORT = os.environ.get('OPENAI_REASONING_EFFORT', 'none')
 # Total time budget of one answer (all model rounds), it has to stay below gunicorn's 30s worker timeout
 AI_TIMEOUT_SECONDS = int(os.environ.get('AI_TIMEOUT_SECONDS', 25))
 AI_DAILY_MESSAGE_LIMIT = int(os.environ.get('AI_DAILY_MESSAGE_LIMIT', 10))  # user messages per contest per UTC day
+AI_MAX_OUTPUT_TOKENS = int(os.environ.get('AI_MAX_OUTPUT_TOKENS', 1500))  # max_completion_tokens of every model request
 
 # Django-Q task queue
 Q_CLUSTER = {

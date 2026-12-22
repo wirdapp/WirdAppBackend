@@ -17,8 +17,9 @@ from ai_assistant.models import AIChatMessage
 from core import util_methods
 from core.models import Contest
 
-MAX_TOOL_ITERATIONS = 5  # model rounds with tool calls per answer
-HISTORY_MESSAGES = 20  # last messages of the contest thread sent as context
+MAX_TOOL_ITERATIONS = 4  # model rounds with tool calls per answer
+HISTORY_MESSAGES = 10  # last messages of the contest thread sent as context
+MAX_HISTORY_CHARS = 1500  # of each of them, answers can be long
 ARABIC_LETTER, LATIN_LETTER = re.compile("[\u0600-\u06FF]"), re.compile("[A-Za-z]")
 
 SYSTEM_PROMPT = """\
@@ -93,7 +94,7 @@ def _history(contest):
     messages = list(latest[:HISTORY_MESSAGES])[::-1]
     while messages and messages[0].role != AIChatMessage.Role.USER:
         messages.pop(0)
-    return [{"role": message.role, "content": message.content} for message in messages]
+    return [{"role": message.role, "content": message.content[:MAX_HISTORY_CHARS]} for message in messages]
 
 
 def _language(text):
