@@ -120,6 +120,33 @@ msgstr "تم العثور على مهمة تصدير حديثة بنفس نطا�
 msgid "export_job_created"
 msgstr "تم إنشاء مهمة التصدير بنجاح. يُرجى العودة لاحقًا لتنزيل الملف."
 
+#: ai_assistant/proposals.py:220
+#, python-format
+msgid "%(criteria)s in %(sections)s"
+msgstr "%(criteria)s في %(sections)s"
+
+#: ai_assistant/proposals.py:221
+#, python-format
+msgid "%(count)d criterion"
+msgid_plural "%(count)d criteria"
+msgstr[0] "لا معايير"
+msgstr[1] "معيار واحد"
+msgstr[2] "معياران"
+msgstr[3] "%(count)d معايير"
+msgstr[4] "%(count)d معيارًا"
+msgstr[5] "%(count)d معيار"
+
+#: ai_assistant/proposals.py:222
+#, python-format
+msgid "%(count)d section"
+msgid_plural "%(count)d sections"
+msgstr[0] "لا أقسام"
+msgstr[1] "قسم واحد"
+msgstr[2] "قسمين"
+msgstr[3] "%(count)d أقسام"
+msgstr[4] "%(count)d قسمًا"
+msgstr[5] "%(count)d قسم"
+
 #: core/models.py:27
 msgid "readonly_mode"
 msgstr ""

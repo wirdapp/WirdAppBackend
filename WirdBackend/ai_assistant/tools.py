@@ -87,7 +87,7 @@ def _propose_criteria(contest, state, arguments):
         except ValueError:
             pass
     try:
-        proposal = proposals.validate_proposal(contest, arguments.get("summary"), items)
+        proposal = proposals.validate_proposal(contest, items)
     except proposals.ProposalInvalid as error:
         raise ToolError(error.message, {"item_errors": error.errors} if error.errors else None)
     state["proposal"] = proposal  # a later valid proposal of the same answer replaces an earlier one
@@ -138,8 +138,6 @@ def _criterion_schema():
 
 def _propose_properties():
     return {
-        "summary": {"type": "string", "description": "One or two sentences describing the proposal, in the user's "
-                                                     "language."},
         "items": {"type": "array", "description": f"1 to {proposals.MAX_ITEMS} criteria to create.", "items": {
             "type": "object",
             "properties": {
@@ -199,7 +197,7 @@ TOOLS = {tool.name: tool for tool in [
          "user must click Apply on the proposal card. The proposal is validated, errors are returned per item (index "
          "starting at 0) so that you can fix them and call the tool again with all the items. A later valid call "
          f"replaces the earlier proposal of the answer. At most {proposals.MAX_ITEMS} items per proposal.",
-         _propose_properties(), _propose_criteria, required=("summary", "items"), raw=True),
+         _propose_properties(), _propose_criteria, required=("items",), raw=True),
 ]}
 
 

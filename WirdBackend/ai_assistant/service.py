@@ -127,7 +127,7 @@ def _with_proposal_note(message):
     proposal = message.proposal
     if message.role != AIChatMessage.Role.ASSISTANT or not proposal:
         return _context_text(message)
-    lines = [f"[Proposal card shown to the user, status: {proposal.get('status')}. {proposal.get('summary', '')}"]
+    lines = [f"[Proposal card shown to the user, status: {proposal.get('status')}."]
     for item in proposal.get("items", []):
         section, criterion = item["section"], item["criterion"]
         where = f"section id {section['id']}" if section.get("id") else "new section"

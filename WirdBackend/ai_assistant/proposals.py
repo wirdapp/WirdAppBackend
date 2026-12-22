@@ -10,7 +10,7 @@ import uuid
 from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
-from django.utils.translation import gettext
+from django.utils.translation import gettext, ngettext
 
 from admin_panel.models import (CheckboxCriterion, ContestCriterion, MultiCheckboxCriterion, NumberCriterion,
                                 RadioCriterion, Section, UserInputCriterion)
@@ -19,7 +19,6 @@ from core import util_methods
 from core.models import Contest
 
 MAX_ITEMS = 20
-MAX_SUMMARY_CHARS = 300
 MAX_OPTIONS = 12
 MAX_OPTION_LABEL_CHARS = 100
 MAX_OPTION_POINTS = 1000  # also the limit of the option points contract
@@ -215,7 +214,15 @@ def _materialize(contest, items, commit):
     return created, sections_created, resolved, errors
 
 
-def validate_proposal(contest, summary, raw_items):
+def _summary(items):
+    """The text of the proposal card, in the language of the request"""
+    sections = {item["section"]["id"] or item["section"]["label"].casefold() for item in items}
+    return gettext("%(criteria)s in %(sections)s") % {
+        "criteria": ngettext("%(count)d criterion", "%(count)d criteria", len(items)) % {"count": len(items)},
+        "sections": ngettext("%(count)d section", "%(count)d sections", len(sections)) % {"count": len(sections)}}
+
+
+def validate_proposal(contest, raw_items):
     """Dry-runs what the model proposes, nothing is written. Returns the normalized pending proposal or raises
     ProposalInvalid with the errors of every item, so that the model can fix them all at once."""
     items, errors = _normalize_items(raw_items)
@@ -224,8 +231,7 @@ def validate_proposal(contest, summary, raw_items):
     if errors:
         raise ProposalInvalid(gettext("Some items are invalid, fix them and call propose_criteria again with ALL the "
                                       "items"), errors)
-    summary = summary.strip()[:MAX_SUMMARY_CHARS] if isinstance(summary, str) else ""
-    return {"status": PENDING, "summary": summary, "items": resolved, "result": None}
+    return {"status": PENDING, "summary": _summary(resolved), "items": resolved, "result": None}
 
 
 def apply_proposal(contest, message, person):

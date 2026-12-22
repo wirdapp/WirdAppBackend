@@ -119,6 +119,25 @@ msgstr "A recent export job was found."
 msgid "export_job_created"
 msgstr "Export job created successfully. Come back later to download the file."
 
+#: ai_assistant/proposals.py:220
+#, python-format
+msgid "%(criteria)s in %(sections)s"
+msgstr "%(criteria)s in %(sections)s"
+
+#: ai_assistant/proposals.py:221
+#, python-format
+msgid "%(count)d criterion"
+msgid_plural "%(count)d criteria"
+msgstr[0] "%(count)d criterion"
+msgstr[1] "%(count)d criteria"
+
+#: ai_assistant/proposals.py:222
+#, python-format
+msgid "%(count)d section"
+msgid_plural "%(count)d sections"
+msgstr[0] "%(count)d section"
+msgstr[1] "%(count)d sections"
+
 #: core/models.py:27
 msgid "readonly_mode"
 msgstr "In the Read Only mode members can't score points, they can only see it"
