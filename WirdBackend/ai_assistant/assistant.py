@@ -80,7 +80,7 @@ def _run_tool(contest, call):
     try:
         result = TOOLS[call.function.name](contest, **json.loads(call.function.arguments or "{}"))
     except (APIException, Http404) as error:
-        result = {"error": getattr(error, "detail", str(error))}
+        result = {"error": getattr(error, "detail", str(error) or "Not found.")}
     except Exception:  # unknown tool, malformed arguments or a bug
         logger.warning("AI tool %s failed", call.function.name, exc_info=True)
         result = {"error": "The tool failed, check its name and arguments."}
