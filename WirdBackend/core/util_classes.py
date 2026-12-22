@@ -80,7 +80,7 @@ class BulkUpdateModelMixin:
         serializer = self.get_serializer
         data = request.data if isinstance(request.data, list) else [request.data]
         for item in data:
-            instance = self.get_object(item)
+            instance = self.get_object_by_item(item)
             if instance:
                 _serializer = serializer(instance, data=item, partial=partial)
                 _is_valid = _serializer.is_valid(raise_exception=True)
@@ -98,7 +98,7 @@ class BulkUpdateModelMixin:
             # return Response({"updated": updated, "errors": errors}, status=207)
         return Response(updated, status=status.HTTP_200_OK)
 
-    def get_object(self, item):
+    def get_object_by_item(self, item):
         queryset = self.filter_queryset(self.get_queryset())
         try:
             obj = queryset.get(pk=item["id"])
