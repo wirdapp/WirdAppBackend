@@ -136,7 +136,6 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'anon': '300/day',
         'user': '50/minute',
-        'ai_chat': '20/minute',
     },
 }
 
@@ -296,14 +295,9 @@ FIREBASE_CREDENTIALS_PATH = os.environ.get('FIREBASE_CREDENTIALS_PATH', 'firebas
 # GeoLite2 database for the member country, provided by the server owner (not part of the repository)
 GEOIP_PATH = os.environ.get('GEOIP_DB_PATH', os.path.join(BASE_DIR, 'geoip', 'GeoLite2-Country.mmdb'))
 
-# AI chat assistant (OpenAI). Without OPENAI_API_KEY the endpoints answer 503 and the usage reports enabled=false.
-# The openai SDK also reads OPENAI_BASE_URL from the environment.
+# AI chat assistant (OpenAI). Without OPENAI_API_KEY it is disabled.
 OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY', '')
 OPENAI_MODEL = os.environ.get('OPENAI_MODEL', 'gpt-6-luna')
-# gpt-6-luna rejects function tools on Chat Completions unless this is 'none'. Empty: not sent (models without reasoning)
-OPENAI_REASONING_EFFORT = os.environ.get('OPENAI_REASONING_EFFORT', 'none')
-# Total time budget of one answer (all model rounds), it has to stay below gunicorn's 30s worker timeout
-AI_TIMEOUT_SECONDS = int(os.environ.get('AI_TIMEOUT_SECONDS', 25))
 AI_DAILY_MESSAGE_LIMIT = int(os.environ.get('AI_DAILY_MESSAGE_LIMIT', 10))  # user messages per contest per UTC day
 
 # Django-Q task queue

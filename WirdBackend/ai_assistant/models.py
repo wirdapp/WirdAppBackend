@@ -16,7 +16,6 @@ class AIChatMessage(models.Model):
                                related_name='ai_chat_messages')  # null for the assistant
     role = models.CharField(max_length=9, choices=Role.choices)
     content = models.TextField()
-    tool_calls = models.JSONField(default=list, blank=True)  # [{"name": ..., "args": {...}, "ok": bool}], for debugging
     proposal = models.JSONField(null=True, blank=True)  # structured proposal of an assistant message, null when none
     created_at = models.DateTimeField(auto_now_add=True)
 
