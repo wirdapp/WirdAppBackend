@@ -274,7 +274,7 @@ msgstr "If you didn't request this email, you can safely ignore it."
 msgid "Username Reset Email"
 msgstr ""
 
-#: admin_panel/duplication.py:24
+#: admin_panel/duplication.py:17
 msgid "copy_suffix"
 msgstr "(copy)"
 

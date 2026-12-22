@@ -1,4 +1,5 @@
 from core import models_helper
+from core.models import Contest
 from core.permissions import IsGroupAdmin, IsContestOwner, EmailVerified
 from core.serializers import ContestSerializer
 from core.util_classes import CustomPermissionsMixin, MyPageNumberPagination, BulkCreateModelMixin
@@ -23,16 +24,23 @@ class ContestView(generics.RetrieveUpdateDestroyAPIView):
 
 
 class DuplicateContestView(APIView):
-    """Copy the contest's sections and criteria into a new contest owned by the caller.
+    """Copy the contest's sections and criteria into a new contest, with the given join code, owned by the caller.
 
-    Only the owner of the source contest may do this (super admins may not), and the caller needs a verified email
-    like for creating a contest."""
+    Owner of the source contest only (not super admins), with a verified email like for creating a contest."""
     permission_classes = [IsContestOwner, EmailVerified]
 
     def post(self, request, *args, **kwargs):
-        contest = duplication.duplicate_contest(util_methods.get_current_contest(request), request.user)
-        fields = ["id", "contest_id", "name", "contest_photo", "person_contest_role"]
-        return Response(ContestSerializer(contest, fields=fields, context={"request": request}).data, status=201)
+        source = util_methods.get_current_contest(request)
+        # Validated like a contest creation; a missing code is sent as "" so that it is a field error
+        data = {"contest_id": request.data.get("contest_id", ""),
+                "name": duplication.copy_name(Contest, "name", source.name),
+                "start_date": source.start_date,
+                "end_date": source.end_date}
+        serializer = ContestSerializer(data=data, fields=[*data, "id", "contest_photo", "person_contest_role"],
+                                       context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        duplication.duplicate_contest(source, serializer, request.user)
+        return Response(serializer.data, status=201)
 
 
 class SectionView(CustomPermissionsMixin, viewsets.ModelViewSet):

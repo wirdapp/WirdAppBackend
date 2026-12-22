@@ -4,19 +4,12 @@ Copying of criteria, sections and whole contests ("duplicate" actions of the adm
 Only the contest structure is copied (sections and their criteria). Members, groups, point records,
 announcements, photo, export jobs, ... are never copied. Every public function is atomic.
 """
-import copy
-import secrets
-import string
-
 from django.db import transaction
 from django.db.models import Max
 from django.utils.translation import gettext
 
-from core.models import Contest, ContestPerson
+from core.models import ContestPerson
 from .models import Section, ContestCriterion
-
-CONTEST_CODE_LENGTH = 8
-CONTEST_CODE_ALPHABET = string.ascii_lowercase + string.digits
 
 
 def copy_name(model, field_name, value):
@@ -26,22 +19,23 @@ def copy_name(model, field_name, value):
     return f"{value[:max_length - len(suffix) - 1].rstrip()} {suffix}"
 
 
-def _clone(instance, **overrides):
-    """An unsaved copy of a model instance (any concrete subclass) with a new primary key.
-
-    Every concrete field is copied (deeply, for JSON and array fields) except the primary key / parent link,
-    which the new instance generates itself.
-    """
-    values = {field.attname: copy.deepcopy(getattr(instance, field.attname))
-              for field in instance._meta.concrete_fields if not field.primary_key}
-    values.update(overrides)
-    return type(instance)(**values)
+def _copy(instance, **changes):
+    """Save a loaded instance again as a new row, see "Copying model instances" in the Django docs."""
+    instance.pk = instance.id = None
+    instance._state.adding = True
+    for field, value in changes.items():
+        setattr(instance, field, value)
+    instance.save()
+    return instance
 
 
-def _copy_criteria(criteria, section):
-    """Copy criteria (same labels and order) into `section`."""
+def _copy_section(section, **changes):
+    """Copy a section with all its criteria (same labels and order)."""
+    criteria = list(ContestCriterion.objects.filter(section_id=section.id))
+    copied = _copy(section, **changes)
     for criterion in criteria:
-        _clone(criterion, section_id=section.id, contest_id=section.contest_id).save()
+        _copy(criterion, section_id=copied.id, contest_id=copied.contest_id)
+    return copied
 
 
 def _next_value(queryset, field):
@@ -53,46 +47,24 @@ def _next_value(queryset, field):
 def duplicate_criterion(criterion):
     """Copy a criterion next to the original: same section, placed last, label gets the copy suffix."""
     siblings = ContestCriterion.objects.filter(section_id=criterion.section_id)
-    copied = _clone(criterion,
-                    label=copy_name(ContestCriterion, "label", criterion.label),
-                    order_in_section=_next_value(siblings, "order_in_section"))
-    copied.save()
-    return copied
+    return _copy(criterion,
+                 label=copy_name(ContestCriterion, "label", criterion.label),
+                 order_in_section=_next_value(siblings, "order_in_section"))
 
 
 @transaction.atomic
 def duplicate_section(section):
     """Copy a section (label gets the copy suffix, placed last) with all its criteria."""
     contest_sections = Section.objects.filter(contest_id=section.contest_id)
-    copied = _clone(section,
-                    label=copy_name(Section, "label", section.label),
-                    position=_next_value(contest_sections, "position"))
-    copied.save()
-    _copy_criteria(ContestCriterion.objects.filter(section=section), copied)
-    return copied
-
-
-def _new_contest_code():
-    while True:
-        code = "".join(secrets.choice(CONTEST_CODE_ALPHABET) for _ in range(CONTEST_CODE_LENGTH))
-        if not Contest.objects.filter(contest_id=code).exists():
-            return code
+    return _copy_section(section,
+                         label=copy_name(Section, "label", section.label),
+                         position=_next_value(contest_sections, "position"))
 
 
 @transaction.atomic
-def duplicate_contest(contest, owner):
-    """Copy a contest's name, dates, sections and criteria into a new contest owned by `owner`."""
-    copied = Contest.objects.create(contest_id=_new_contest_code(),
-                                    name=copy_name(Contest, "name", contest.name),
-                                    start_date=contest.start_date,
-                                    end_date=contest.end_date)
-    ContestPerson.objects.create(contest=copied, person=owner, contest_role=ContestPerson.ContestRole.CONTEST_OWNER)
-
-    criteria_by_section = {}
-    for criterion in ContestCriterion.objects.filter(contest=contest):
-        criteria_by_section.setdefault(criterion.section_id, []).append(criterion)
-    for section in Section.objects.filter(contest=contest).order_by("position"):
-        copied_section = _clone(section, contest_id=copied.id)
-        copied_section.save()
-        _copy_criteria(criteria_by_section.get(section.id, []), copied_section)
-    return copied
+def duplicate_contest(source, serializer, owner):
+    """Create the contest of a validated `ContestSerializer`, owned by `owner`, with the sections of `source`."""
+    contest = serializer.save()
+    ContestPerson.objects.create(contest=contest, person=owner, contest_role=ContestPerson.ContestRole.CONTEST_OWNER)
+    for section in Section.objects.filter(contest=source):
+        _copy_section(section, contest_id=contest.id)
