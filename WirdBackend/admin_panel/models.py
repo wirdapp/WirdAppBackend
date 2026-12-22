@@ -22,7 +22,7 @@ class Section(models.Model):
 class ContestCriterion(PolymorphicModel):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     label = models.CharField(max_length=128)
-    description = models.CharField(max_length=256)
+    description = models.CharField(max_length=256, blank=True)
     order_in_section = models.IntegerField()
     visible = models.BooleanField(default=True)
     active = models.BooleanField(default=True)
