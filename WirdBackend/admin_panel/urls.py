@@ -1,6 +1,7 @@
 from django.urls import include
 from django.urls import path
-from . import views, member_views, stats_views
+from . import views, member_views, stats_service
+from .stats_views import StatsView
 from rest_framework_nested import routers
 
 router = routers.DefaultRouter()
@@ -22,11 +23,14 @@ urlpatterns = [
     path('leaderboard/', member_views.Leaderboard.as_view(), name='leaderboard'),
     path(r'results/', member_views.ContestOverallResultsView.as_view(), name='ContestResultsView'),
     path(r'results/<str:user_id>', member_views.UserResultsView.as_view(), name='ContestResultsView'),
-    path('stats/overview/', stats_views.StatsOverviewView.as_view(), name='stats_overview'),
-    path('stats/members/', stats_views.StatsMembersView.as_view(), name='stats_members'),
-    path('stats/members/<str:contest_person_id>/', stats_views.StatsMemberDetailView.as_view(),
+    path('stats/overview/', StatsView.as_view(stats=stats_service.contest_overview), name='stats_overview'),
+    path('stats/members/', StatsView.as_view(
+        stats=stats_service.members_stats,
+        params={'search': 'search', 'ordering': 'ordering', 'group': 'group_id', 'page': 'page',
+                'page_size': 'page_size'}), name='stats_members'),
+    path('stats/members/<str:member_id>/', StatsView.as_view(stats=stats_service.member_detail_stats),
          name='stats_member_detail'),
-    path('stats/criteria/', stats_views.StatsCriteriaView.as_view(), name='stats_criteria'),
-    path('stats/groups/', stats_views.StatsGroupsView.as_view(), name='stats_groups'),
-    path('stats/countries/', stats_views.StatsCountriesView.as_view(), name='stats_countries'),
+    path('stats/criteria/', StatsView.as_view(stats=stats_service.criteria_stats), name='stats_criteria'),
+    path('stats/groups/', StatsView.as_view(stats=stats_service.groups_stats), name='stats_groups'),
+    path('stats/countries/', StatsView.as_view(stats=stats_service.countries_stats), name='stats_countries'),
 ]
