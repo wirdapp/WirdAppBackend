@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 MAX_TOOL_ITERATIONS = 4  # model rounds with tool calls per answer
 HISTORY_MESSAGES = 10  # last messages of the contest thread sent as context
-MAX_HISTORY_CHARS = 1500  # of each of them, answers can be long
+MAX_ANSWER_CHARS = 1500  # of an answer sent back as context, answers can be long (the user messages are limited)
 MAX_ANSWER_TOKENS = 15000  # prompt and completion tokens of an answer after which the model has to give its answer
 ARABIC_LETTER, LATIN_LETTER = re.compile("[\u0600-\u06FF]"), re.compile("[A-Za-z]")
 
@@ -103,7 +103,11 @@ def _history(contest):
     messages = list(latest[:HISTORY_MESSAGES])[::-1]
     while messages and messages[0].role != AIChatMessage.Role.USER:
         messages.pop(0)
-    return [{"role": message.role, "content": message.content[:MAX_HISTORY_CHARS]} for message in messages]
+    return [{"role": message.role, "content": _context_text(message)} for message in messages]
+
+
+def _context_text(message):
+    return message.content[:MAX_ANSWER_CHARS] if message.role == AIChatMessage.Role.ASSISTANT else message.content
 
 
 def _language(text):
