@@ -46,7 +46,7 @@ class CheckboxCriterionSerializer(ContestCriterionSerializer):
 
 
 MIN_OPTIONS, MAX_OPTIONS = 2, 12
-MAX_OPTION_LABEL_LENGTH = 100
+MAX_OPTION_LABEL_LENGTH = 500  # production has existing labels up to 284 characters
 MAX_OPTION_ID_LENGTH = 200  # the member records store the chosen ids in CharField(max_length=200)
 MAX_OPTION_POINTS = 1000
 
