@@ -1,24 +1,24 @@
 import datetime
 from gettext import gettext
 
+from django.db.models import Sum
 from rest_framework import views
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from admin_panel import member_views as admin_member_views
 from admin_panel.models import ContestCriterion, Section
 from admin_panel.serializers import ContestPolymorphicCriterionSerializer, SectionSerializer
 from core import util_methods, models_helper
 from core.models import ContestPerson
 from core.permissions import IsContestMember
-from core.serializers import ContestSerializer
+from core.serializers import ContestSerializer, PersonSerializer
 from core.util_classes import CustomPermissionsMixin, BulkCreateModelMixin, BulkUpdateModelMixin
 from core.util_methods import get_current_contest_person
 from member_panel.models import PointRecord
 from member_panel.serializers import PolymorphicPointRecordSerializer
 from drf_spectacular.utils import extend_schema, inline_serializer
-from member_panel.api_schemas import announcements_api_response, leaderboard_api_response
+from member_panel.api_schemas import announcements_api_response, leaderboard_api_response, UserResultsViewAPISchema
 
 class MemberPointRecordViewSet(CustomPermissionsMixin, BulkCreateModelMixin, BulkUpdateModelMixin,
                                viewsets.ModelViewSet):
@@ -61,25 +61,42 @@ class ContestSectionsViewSet(viewsets.ReadOnlyModelViewSet):
         return Section.objects.filter(contest=contest)
 
 
-class UserResultsView(admin_member_views.UserResultsView):
+class UserResultsView(views.APIView):
     permission_classes = [IsContestMember]
 
-    def get_user_id(self, request, **kwargs):
-        return util_methods.get_current_contest_person(request).id
+    @extend_schema(responses=UserResultsViewAPISchema)
+    def get(self, request, *args, **kwargs):
+        contest = util_methods.get_current_contest(request)
+        contest_person = util_methods.get_current_contest_person(request)
+        person_data = PersonSerializer(contest_person.person, fields=["username", "first_name", "last_name"]).data
+        person_data.update({"id": contest_person.id})
+        total_points = contest_person.contest_person_points.aggregate(total_points=Sum('point_total'))['total_points']
+        scores = models_helper.get_person_points_by_criterion(contest_person).order_by("-point_total")
+        start_date, end_date = util_methods.get_contest_and_request_related_start_and_end_date(request, contest)
+        dates = util_methods.get_dates_between_two_dates(start_date, end_date)
+        points_by_date = dict(models_helper.get_person_points_by_date(contest_person, dates, "-record_date")
+                              .values_list('record_date', "points"))
+        days = [{"index": i, "date": date.strftime("%Y-%m-%d"), "points": points_by_date.get(date, 0)}
+                for i, date in enumerate(dates, start=1)]
+        result = dict(person_data=person_data, total_points=total_points, days=days, scores=scores,
+                      rank=models_helper.get_person_rank(contest_person))
+        return Response(result)
 
-    def is_allowed(self, request, member_id):
-        return True # User can always see his results
 
-class Leaderboard(admin_member_views.Leaderboard):
+class Leaderboard(views.APIView):
     permission_classes = [IsContestMember]
 
     @extend_schema(responses=leaderboard_api_response)
     def get(self, request, *args, **kwargs):
         contest = util_methods.get_current_contest(request)
-        if contest.show_standings:
-            return super(Leaderboard, self).get(request, *args, **kwargs)
-        else:
+        if not contest.show_standings:
             return Response(gettext("leaderboard is not available now"), 403)
+        limit = request.query_params.get("limit", None)
+        person_info = ["person__" + i for i in ["username", "first_name", "last_name", "profile_photo"]]
+        leaderboard = models_helper.get_leaderboard(contest).values("id", "total_points", *person_info)
+        if limit:
+            leaderboard = leaderboard[:int(limit)]
+        return Response(leaderboard)
 
 
 class AnnouncementsView(views.APIView):
