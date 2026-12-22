@@ -4,8 +4,7 @@ import uuid
 from django.db import models
 from django.contrib.postgres import fields
 from polymorphic.models import PolymorphicModel
-from admin_panel.models import ContestCriterion
-from core.deletion import NON_POLYMORPHIC_CASCADE  # noqa: F401 (also referenced by migration 0001)
+from admin_panel.models import ContestCriterion, NON_POLYMORPHIC_CASCADE
 from core.models import ContestPerson
 
 
