@@ -3,17 +3,15 @@ from django.db import migrations
 
 def add_option_points(apps, schema_editor):
     """Every option now carries its points and the criterion's points become its maximum. Scores stay as before:
-    a correct option gets the old criterion points, except that a radio criterion only paid its first correct one.
-    Points are never negative."""
+    a correct option gets the old criterion points, except that a radio criterion only paid its first correct one."""
     for name in ("RadioCriterion", "MultiCheckboxCriterion"):
         for criterion in apps.get_model("admin_panel", name).objects.all():
             correct = [option for option in criterion.options if option.get("is_correct")]
             paying = correct[:1] if name == "RadioCriterion" else correct
-            criterion.points = max(0, criterion.points)
             for option in criterion.options:
                 option["points"] = criterion.points if option in paying else 0
             # store what the model's save() would: otherwise a later unrelated edit changes `points`
-            points = [option["points"] for option in criterion.options]
+            points = [max(0, option["points"]) for option in criterion.options]
             if name == "RadioCriterion":
                 criterion.points = max(points, default=0)
             elif criterion.partial_points:

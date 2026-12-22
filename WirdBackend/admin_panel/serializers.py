@@ -49,7 +49,7 @@ class OptionSerializer(serializers.Serializer):
     # member records store the chosen ids in CharField(max_length=200)
     id = serializers.CharField(max_length=200, default=lambda: str(uuid.uuid4()))
     label = serializers.CharField()
-    points = serializers.IntegerField(min_value=0, max_value=1000)
+    points = serializers.IntegerField(min_value=-1000, max_value=1000)
 
     def validate(self, option):
         return {**option, "is_correct": option["points"] > 0}

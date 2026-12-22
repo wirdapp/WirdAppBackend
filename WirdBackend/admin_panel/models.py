@@ -70,7 +70,7 @@ class MultiCheckboxCriterion(ContestCriterion):
     @property
     def maximum_possible_points(self):
         if self.partial_points:
-            return sum(option["points"] for option in self.options)
+            return sum(max(0, option["points"]) for option in self.options)
         return self.points  # all or nothing
 
     def save(self, *args, **kwargs):
@@ -83,7 +83,7 @@ class RadioCriterion(ContestCriterion):
 
     @property
     def maximum_possible_points(self):
-        return max((option["points"] for option in self.options), default=0)
+        return max([0, *(option["points"] for option in self.options)])
 
     def save(self, *args, **kwargs):
         self.points = self.maximum_possible_points
