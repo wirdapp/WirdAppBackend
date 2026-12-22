@@ -1,5 +1,5 @@
 from core import models_helper
-from core.permissions import IsGroupAdmin, IsContestOwner
+from core.permissions import IsGroupAdmin, IsContestOwner, IsContestSuperAdmin, EmailVerified
 from core.serializers import ContestSerializer
 from core.util_classes import CustomPermissionsMixin, MyPageNumberPagination, BulkCreateModelMixin
 from django_filters.rest_framework import DjangoFilterBackend
@@ -8,6 +8,8 @@ from rest_framework import generics
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.views import APIView
+from . import duplication
 from .serializers import *
 from django.utils.translation import gettext
 
@@ -20,10 +22,20 @@ class ContestView(generics.RetrieveUpdateDestroyAPIView):
         return util_methods.get_current_contest(self.request)
 
 
+class DuplicateContestView(APIView):
+    """Copy the contest's sections and criteria into a new contest owned by the caller."""
+    permission_classes = [IsContestSuperAdmin, EmailVerified]  # same as creating a contest + managing the source
+
+    def post(self, request, *args, **kwargs):
+        contest = duplication.duplicate_contest(util_methods.get_current_contest(request), request.user)
+        fields = ["id", "contest_id", "name", "contest_photo", "person_contest_role"]
+        return Response(ContestSerializer(contest, fields=fields, context={"request": request}).data, status=201)
+
+
 class SectionView(CustomPermissionsMixin, viewsets.ModelViewSet):
     serializer_class = SectionSerializer
     admin_allowed_methods = ['list', 'retrieve']
-    super_admin_allowed_methods = ["create", "update", "partial_update", "destroy", "update_order"]
+    super_admin_allowed_methods = ["create", "update", "partial_update", "destroy", "update_order", "duplicate"]
 
     def get_queryset(self):
         contest = util_methods.get_current_contest(self.request)
@@ -36,10 +48,15 @@ class SectionView(CustomPermissionsMixin, viewsets.ModelViewSet):
         no_of_updates = Section.objects.bulk_update(section_updates, fields=['position'])
         return Response(f"{gettext('updated the order of sections successfully')} {no_of_updates}")
 
+    @action(detail=True, methods=["post"])
+    def duplicate(self, request, *args, **kwargs):
+        copied = duplication.duplicate_section(self.get_object())
+        return Response(self.get_serializer(copied).data, status=201)
+
 
 class ContestCriterionView(CustomPermissionsMixin, viewsets.ModelViewSet):
     admin_allowed_methods = ['list', 'retrieve']
-    super_admin_allowed_methods = ['create', "update", "partial_update", "destroy", "update_order"]
+    super_admin_allowed_methods = ['create', "update", "partial_update", "destroy", "update_order", "duplicate"]
     serializer_class = ContestPolymorphicCriterionSerializer
 
     def get_queryset(self):
@@ -53,6 +70,11 @@ class ContestCriterionView(CustomPermissionsMixin, viewsets.ModelViewSet):
                             for criterion in criteria_data]
         no_of_updates = ContestCriterion.objects.bulk_update(criteria_updates, fields=['order_in_section'])
         return Response(f"{gettext('updated the order of criteria successfully')} {no_of_updates}")
+
+    @action(detail=True, methods=["post"])
+    def duplicate(self, request, *args, **kwargs):
+        copied = duplication.duplicate_criterion(self.get_object())
+        return Response(self.get_serializer(copied).data, status=201)
 
 
 class GroupView(CustomPermissionsMixin, viewsets.ModelViewSet):

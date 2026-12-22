@@ -286,6 +286,10 @@ msgstr "إذا لم تقم بطلب هذه القائمة يمكنك تجاهل 
 msgid "Username Reset Email"
 msgstr ""
 
+#: admin_panel/duplication.py:24
+msgid "copy_suffix"
+msgstr "(نسخة)"
+
 #~ msgid "validation_member_range_requires_both_bounds"
 #~ msgstr "يجب تقديم كل من members_from و members_to لتحديد نطاق الأعضاء."
 
