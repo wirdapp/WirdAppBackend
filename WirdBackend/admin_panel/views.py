@@ -1,5 +1,5 @@
 from core import models_helper
-from core.permissions import IsGroupAdmin, IsContestOwner, IsContestSuperAdmin, EmailVerified
+from core.permissions import IsGroupAdmin, IsContestOwner, EmailVerified
 from core.serializers import ContestSerializer
 from core.util_classes import CustomPermissionsMixin, MyPageNumberPagination, BulkCreateModelMixin
 from django_filters.rest_framework import DjangoFilterBackend
@@ -23,8 +23,11 @@ class ContestView(generics.RetrieveUpdateDestroyAPIView):
 
 
 class DuplicateContestView(APIView):
-    """Copy the contest's sections and criteria into a new contest owned by the caller."""
-    permission_classes = [IsContestSuperAdmin, EmailVerified]  # same as creating a contest + managing the source
+    """Copy the contest's sections and criteria into a new contest owned by the caller.
+
+    Only the owner of the source contest may do this (super admins may not), and the caller needs a verified email
+    like for creating a contest."""
+    permission_classes = [IsContestOwner, EmailVerified]
 
     def post(self, request, *args, **kwargs):
         contest = duplication.duplicate_contest(util_methods.get_current_contest(request), request.user)
