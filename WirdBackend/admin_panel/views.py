@@ -1,5 +1,5 @@
 from core import models_helper
-from core.permissions import IsGroupAdmin, IsContestOwner
+from core.permissions import IsGroupAdmin, IsContestOwner, CanManageGroupMembers
 from core.serializers import ContestSerializer
 from core.util_classes import CustomPermissionsMixin, MyPageNumberPagination, BulkCreateModelMixin
 from django_filters.rest_framework import DjangoFilterBackend
@@ -75,13 +75,18 @@ class GroupView(CustomPermissionsMixin, viewsets.ModelViewSet):
 
 
 class ContestPersonGroupView(BulkCreateModelMixin, viewsets.ModelViewSet):
-    permission_classes = [IsGroupAdmin]
     serializer_class = ContestPersonGroupSerializer
     pagination_class = MyPageNumberPagination
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter, filters.SearchFilter]
     filterset_fields = {"group_role": ["in", "exact"]}
     ordering_fields = ['contest_person__person__first_name']
     search_fields = [f"contest_person__person__{field}" for field in ["first_name", "last_name", "username"]]
+
+    def get_permissions(self):
+        # Reading is open to the people enrolled in the group; adding/removing members is group admins and above only.
+        if self.action in ("list", "retrieve"):
+            return [IsGroupAdmin()]
+        return [CanManageGroupMembers()]
 
     def get_queryset(self):
         group_id = self.kwargs.get("group_pk")
