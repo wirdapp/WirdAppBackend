@@ -1,5 +1,5 @@
 from core import models_helper
-from core.permissions import IsGroupAdmin, IsContestOwner, CanManageGroupMembers
+from core.permissions import IsGroupAdmin, IsContestOwner, IsContestAdmin
 from core.serializers import ContestSerializer
 from core.util_classes import CustomPermissionsMixin, MyPageNumberPagination, BulkCreateModelMixin
 from django_filters.rest_framework import DjangoFilterBackend
@@ -83,10 +83,10 @@ class ContestPersonGroupView(BulkCreateModelMixin, viewsets.ModelViewSet):
     search_fields = [f"contest_person__person__{field}" for field in ["first_name", "last_name", "username"]]
 
     def get_permissions(self):
-        # Reading is open to the people enrolled in the group; adding/removing members is group admins and above only.
+        # IsGroupAdmin alone also lets plain group members in: enough to read, not to add or remove members.
         if self.action in ("list", "retrieve"):
             return [IsGroupAdmin()]
-        return [CanManageGroupMembers()]
+        return [IsContestAdmin(), IsGroupAdmin()]
 
     def get_queryset(self):
         group_id = self.kwargs.get("group_pk")
