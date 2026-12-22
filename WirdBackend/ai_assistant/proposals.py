@@ -123,6 +123,8 @@ def save_items(request, items, commit):
         Contest.objects.select_for_update().get(pk=contest.pk)  # concurrent saves must not append at the same place
         old_section_ids = set(Section.objects.filter(contest=contest).values_list("id", flat=True))
         for index, item in enumerate(items):
+            if not commit:  # `before` is only the server's to write: the model may echo it from an earlier card
+                item = {**item, "before": None}
             try:
                 saved.append(_save_item(contest, context, item, old_section_ids))
             except (ValidationError, Http404) as error:
