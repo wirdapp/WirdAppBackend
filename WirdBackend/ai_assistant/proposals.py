@@ -30,7 +30,7 @@ COMMON_FIELDS = ("resourcetype", "label", "description", "points")
 TYPE_FIELDS = {
     NumberCriterion: ("lower_bound", "upper_bound"),
     CheckboxCriterion: ("checked_label", "unchecked_label"),
-    MultiCheckboxCriterion: ("options", "partial_points"),
+    MultiCheckboxCriterion: ("options",),
     RadioCriterion: ("options",),
     UserInputCriterion: ("allow_multiline",),
 }

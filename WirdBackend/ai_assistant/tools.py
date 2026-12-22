@@ -94,8 +94,7 @@ def _propose_criteria(contest, state, arguments):
     return {"valid": True, "items": len(proposal["items"]),
             "sections_to_create": sorted({item["section"]["label"] for item in proposal["items"]
                                           if item["section"]["id"] is None}),
-            "note": "Nothing was created. A proposal card is shown to the user, who must click Apply for the criteria "
-                    "to be created."}
+            "note": "Nothing was created, the user must click Apply on the proposal card."}
 
 
 def _criterion_schema():
@@ -103,34 +102,27 @@ def _criterion_schema():
         "type": "object",
         "properties": {
             "resourcetype": {"type": "string", "enum": list(proposals.CRITERION_TYPES),
-                             "description": "NumberCriterion: a number the member enters, between lower_bound and "
-                                            "upper_bound. CheckboxCriterion: done or not done. RadioCriterion: the "
-                                            "member picks ONE option and gets its points. MultiCheckboxCriterion: "
-                                            "the member picks SEVERAL options and gets the sum of their points. "
+                             "description": "NumberCriterion: a number between lower_bound and upper_bound. "
+                                            "CheckboxCriterion: done or not. RadioCriterion: ONE option. "
+                                            "MultiCheckboxCriterion: SEVERAL options, their points are summed. "
                                             "UserInputCriterion: free text."},
-            "label": {"type": "string", "description": "Title shown to members, at most 128 characters."},
-            "description": {"type": "string", "description": "One sentence telling members what to record, at most "
-                                                              "256 characters. Never empty."},
-            "points": {"type": "integer",
-                       "description": "NumberCriterion: points per unit entered. CheckboxCriterion: points when "
-                                      "checked. Radio and MultiCheckbox: send 0, the points are those of the options."},
-            "lower_bound": {"type": "integer",
-                            "description": "NumberCriterion only. Smallest allowed number, default 0."},
-            "upper_bound": {"type": "integer", "description": "NumberCriterion only. Largest allowed number, must be "
-                                                              "greater than lower_bound. Default 20."},
-            "checked_label": {"type": "string", "description": "CheckboxCriterion only. Text of the checked state, at "
-                                                               "most 15 characters (like Yes)."},
-            "unchecked_label": {"type": "string", "description": "CheckboxCriterion only. Text of the unchecked state, "
-                                                                 "at most 15 characters (like No)."},
-            "options": {"type": "array", "description": "RadioCriterion and MultiCheckboxCriterion only, 2 to 12. "
-                                                        "`points` is what the member gets for choosing the option: "
-                                                        "any integer, options can differ and several can score, 0 for "
-                                                        "an option that scores nothing, negative to penalise it. At "
-                                                        "least one option must have points above 0.",
+            "label": {"type": "string", "description": "At most 128 characters"},
+            "description": {"type": "string", "description": "One sentence on what to record, at most 256 characters, "
+                                                              "never empty"},
+            "points": {"type": "integer", "description": "Number: per unit entered. Checkbox: when checked. Other "
+                                                         "types: 0, the points of Radio and MultiCheckbox are those "
+                                                         "of the options."},
+            "lower_bound": {"type": "integer", "description": "Number only, default 0"},
+            "upper_bound": {"type": "integer", "description": "Number only, greater than lower_bound, default 20"},
+            "checked_label": {"type": "string", "description": "Checkbox only, at most 15 characters, like Yes"},
+            "unchecked_label": {"type": "string", "description": "Checkbox only, at most 15 characters, like No"},
+            "options": {"type": "array", "description": "Radio and MultiCheckbox only, 2 to 12. `points` is any "
+                                                        "integer (options can differ, 0 scores nothing, negative "
+                                                        "penalises), at least one option above 0.",
                         "items": {"type": "object", "properties": {"label": {"type": "string"},
                                                                     "points": {"type": "integer"}},
                                   "required": ["label", "points"]}},
-            "allow_multiline": {"type": "boolean", "description": "UserInputCriterion only. Long text answers."},
+            "allow_multiline": {"type": "boolean", "description": "UserInput only, long answers"},
         },
         "required": ["resourcetype", "label", "description", "points"],
     }
@@ -138,13 +130,12 @@ def _criterion_schema():
 
 def _propose_properties():
     return {
-        "items": {"type": "array", "description": f"1 to {proposals.MAX_ITEMS} criteria to create.", "items": {
+        "items": {"type": "array", "description": f"1 to {proposals.MAX_ITEMS} criteria", "items": {
             "type": "object",
             "properties": {
                 "section": {"type": "object",
-                            "description": "Where the criterion goes: the `id` of an existing section (from "
-                                           "list_sections_and_criteria), or a `label` to create a new section (items "
-                                           "with the same label share it).",
+                            "description": "The `id` of an existing section, or the `label` of a new one (items with "
+                                           "the same label share it)",
                             "properties": {"id": {"type": "string"}, "label": {"type": "string"}}},
                 "criterion": _criterion_schema(),
             },
@@ -188,15 +179,11 @@ TOOLS = {tool.name: tool for tool in [
          "Participants and points per country (ISO 3166-1 alpha-2 code, null when unknown).",
          DATE_PROPERTIES, stats_service.countries_stats),
     Tool("list_sections_and_criteria",
-         "The sections of the contest in order, each with its criteria (id, label, type, points, active/visible and "
-         "the type specific settings). Read-only. Call it before proposing criteria, to avoid duplicates and to reuse "
-         "existing sections.",
+         "The sections in order, each with its criteria (id, label, type, points, active, visible, type settings).",
          {}, _list_sections_and_criteria),
     Tool("propose_criteria",
-         "Prepares a proposal of new criteria (and sections) for the user to review. It does NOT create anything: the "
-         "user must click Apply on the proposal card. The proposal is validated, errors are returned per item (index "
-         "starting at 0) so that you can fix them and call the tool again with all the items. A later valid call "
-         f"replaces the earlier proposal of the answer. At most {proposals.MAX_ITEMS} items per proposal.",
+         "Validates a proposal of new criteria and sections and shows it to the user as a card. Errors are returned "
+         "per item (index from 0): call it again with all the items to fix them or to change the proposal.",
          _propose_properties(), _propose_criteria, required=("items",), raw=True),
 ]}
 
