@@ -19,14 +19,9 @@ class AIChatMessage(models.Model):
     tool_calls = models.JSONField(default=list, blank=True)  # [{"name": ..., "args": {...}, "ok": bool}], for debugging
     proposal = models.JSONField(null=True, blank=True)  # structured proposal of an assistant message, null when none
     created_at = models.DateTimeField(auto_now_add=True)
-    # what the answer cost (0 for a user message): the sum over the model requests of one answer, never sent to the API
-    model_calls = models.IntegerField(default=0)
-    prompt_tokens = models.IntegerField(default=0)
-    cached_tokens = models.IntegerField(default=0)  # the part of prompt_tokens that OpenAI served from its prompt cache
-    completion_tokens = models.IntegerField(default=0)
 
     class Meta:
         indexes = [models.Index(fields=['contest', 'created_at'])]
 
     def __str__(self):
-        return f"{self.role} @ {self.contest.name}"
+        return f"{self.role} @ {self.contest.name}: {self.content[:50]}"

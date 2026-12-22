@@ -2,10 +2,8 @@
 The AI chat flow: reserve a slot of the daily quota, build the context, run the model/tool loop, store the answer.
 Nothing in here knows about requests or DRF: the views translate QuotaExceeded, NotConfigured and AssistantUnavailable.
 """
-import logging
 import re
 import time
-from collections import Counter
 from datetime import timedelta, timezone as dt_timezone
 
 from cachalot.api import cachalot_disabled
@@ -19,12 +17,9 @@ from ai_assistant.models import AIChatMessage
 from core import util_methods
 from core.models import Contest
 
-logger = logging.getLogger(__name__)
-
 MAX_TOOL_ITERATIONS = 4  # model rounds with tool calls per answer
 HISTORY_MESSAGES = 10  # last messages of the contest thread sent as context
 MAX_ANSWER_CHARS = 1500  # of an answer sent back as context, answers can be long (the user messages are limited)
-MAX_ANSWER_TOKENS = 15000  # prompt and completion tokens of an answer after which the model has to give its answer
 ARABIC_LETTER, LATIN_LETTER = re.compile("[\u0621-\u064A\u066E-\u06D3]"), re.compile("[A-Za-z]")
 
 SYSTEM_PROMPT = """\
@@ -129,25 +124,22 @@ def _contest_facts(contest, messages):
 
 
 def _run_model(contest, messages):
-    """Lets the model call the tools for at most MAX_TOOL_ITERATIONS rounds.
-    Returns (answer, tool call trace, what the answer cost: model_calls, prompt_tokens, cached_tokens...)"""
+    """Lets the model call the tools for at most MAX_TOOL_ITERATIONS rounds. Returns (answer, tool call trace)"""
     declarations, trace = tools.declarations(), []
     messages.append(_contest_facts(contest, messages))
-    deadline, cost = time.monotonic() + settings.AI_TIMEOUT_SECONDS, Counter()
+    deadline = time.monotonic() + settings.AI_TIMEOUT_SECONDS
 
     def generate(allow_tools):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise llm_client.LLMError("the time budget of the answer is used up")
-        turn = llm_client.generate(SYSTEM_PROMPT, messages, declarations, allow_tools=allow_tools,
+        return llm_client.generate(SYSTEM_PROMPT, messages, declarations, allow_tools=allow_tools,
                                    timeout_seconds=remaining)
-        cost.update(turn.usage, model_calls=1)
-        return turn
 
     for _ in range(MAX_TOOL_ITERATIONS):
         turn = generate(allow_tools=True)
         if not turn.tool_calls:
-            return turn.text, trace, cost
+            return turn.text, trace
         results = []
         for call in turn.tool_calls:
             if call.error:  # malformed arguments: tell the model instead of running the tool
@@ -158,11 +150,9 @@ def _run_model(contest, messages):
             results.append((call, response))
         messages.append(turn.message)
         messages.extend(llm_client.tool_results_messages(results))
-        if cost["prompt_tokens"] + cost["completion_tokens"] >= MAX_ANSWER_TOKENS:
-            break
-    # too many rounds or tokens: make the model answer with what it already has
+    # too many rounds: make the model answer with what it already has
     turn = generate(allow_tools=False)
-    return turn.text or gettext("I could not finish the analysis. Please ask a more specific question."), trace, cost
+    return turn.text or gettext("I could not finish the analysis. Please ask a more specific question."), trace
 
 
 def chat(contest, person, text):
@@ -172,11 +162,9 @@ def chat(contest, person, text):
     user_message = reserve_message(contest, person, text)
     try:
         # the model is called outside of any transaction: nothing is locked while we wait for OpenAI
-        answer, trace, cost = _run_model(contest, _history(contest))
+        answer, trace = _run_model(contest, _history(contest))
         assistant_message = AIChatMessage.objects.create(contest=contest, role=AIChatMessage.Role.ASSISTANT,
-                                                         content=answer, tool_calls=trace, **cost)
-        logger.info("AI answer of contest %s: %s", contest.id,
-                    " ".join(f"{name}={value}" for name, value in cost.items()))
+                                                         content=answer, tool_calls=trace)
     except BaseException as error:  # BaseException: a worker stopped by gunicorn (SystemExit) refunds as well
         user_message.delete()  # refund the reserved slot
         if isinstance(error, llm_client.LLMError):
