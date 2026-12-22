@@ -70,7 +70,11 @@ class PointRecordSerializer(serializers.ModelSerializer):
         return super(PointRecordSerializer, self).create(validated_data)
 
     def update(self, record, validated_data):
-        self.calculate_points(validated_data)
+        # Fields missing from the body keep their stored value when the points are recalculated.
+        values = {f.name: getattr(record, f.name) for f in record._meta.concrete_fields if not f.is_relation}
+        values.update(validated_data)
+        self.calculate_points(values)
+        validated_data['point_total'] = values['point_total']
         return super(PointRecordSerializer, self).update(record, validated_data)
 
     def calculate_points(self, validated_data):
