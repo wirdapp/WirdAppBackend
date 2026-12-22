@@ -12,6 +12,10 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: admin_panel/serializers.py
+msgid "at least 2 options are needed, one of them with positive points"
+msgstr "at least 2 options are needed, one of them with positive points"
+
 #: WirdBackend/settings/settings.py:220
 msgid "Arabic"
 msgstr ""
@@ -118,10 +122,6 @@ msgstr "A recent export job was found."
 #: admin_panel/views.py:190
 msgid "export_job_created"
 msgstr "Export job created successfully. Come back later to download the file."
-
-#: admin_panel/serializers.py
-msgid "at least 2 options are needed, one of them with positive points"
-msgstr "at least 2 options are needed, one of them with positive points"
 
 #: core/models.py:27
 msgid "readonly_mode"
