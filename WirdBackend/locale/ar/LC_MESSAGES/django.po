@@ -132,6 +132,23 @@ msgstr "انتهى الحد اليومي لرسائل المساعد الذكي 
 msgid "The AI assistant could not answer, please try again"
 msgstr "لم يتمكن المساعد الذكي من الإجابة، يُرجى المحاولة مرة أخرى"
 
+#: ai_assistant/views.py
+#, python-format
+msgid "The contest changed since this proposal was made (%(labels)s). Nothing was changed, ask the assistant for a new one"
+msgstr "تغيّرت المسابقة بعد إعداد هذا الاقتراح (%(labels)s). لم يتغير شيء، اطلب من المساعد اقتراحًا جديدًا"
+
+#: admin_panel/serializers.py
+msgid "upper_bound must not be below lower_bound"
+msgstr "لا يمكن أن يكون الحد الأعلى أقل من الحد الأدنى"
+
+#: ai_assistant/proposals.py
+msgid "the criterion changed since the proposal was made"
+msgstr "تغيّر المعيار بعد إعداد الاقتراح"
+
+#: ai_assistant/proposals.py
+msgid "no such section or criterion in this contest"
+msgstr "لا يوجد قسم أو معيار بهذا المعرّف في هذه المسابقة"
+
 #: core/models.py:27
 msgid "readonly_mode"
 msgstr ""
