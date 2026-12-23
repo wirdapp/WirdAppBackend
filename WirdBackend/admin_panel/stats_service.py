@@ -1,6 +1,10 @@
 """
 Contest statistics for the Insights page and the AI tools: JSON friendly dicts, aggregated in the database.
 Invalid input and unknown members or groups raise the DRF/Django exceptions (APIException, Http404).
+
+The functions see the whole contest by default. A caller that must show less (the views for a plain admin) passes
+`scope_groups`, a Group queryset of the contest: only those groups and their people are then reported, while the ranks
+stay the contest-wide ones so that they do not change with who is looking.
 """
 from datetime import date, timedelta
 
@@ -55,24 +59,31 @@ def _row(rows, key, *fields):
     return {field: row[field] if row else 0 for field in fields}
 
 
-def _participants(contest):
-    return ContestPerson.objects.filter(contest=contest, contest_role=MEMBER)
+def _people(contest_persons, scope_groups):
+    """`contest_persons` limited to those enrolled in the scope_groups, whatever their role in the group"""
+    if scope_groups is None:
+        return contest_persons
+    return contest_persons.filter(id__in=ContestPersonGroup.objects.filter(group__in=scope_groups)
+                                  .values("contest_person_id"))
 
 
-def _participant_records(contest, start, end):
-    """Point records (submissions) of the contest participants inside the date range"""
-    return PointRecord.objects.filter(person__contest=contest, person__contest_role=MEMBER,
-                                      record_date__range=(start, end))
+def _participants(contest, scope_groups):
+    return _people(ContestPerson.objects.filter(contest=contest, contest_role=MEMBER), scope_groups)
 
 
-def contest_overview(contest, start_date=None, end_date=None):
+def _participant_records(contest, start, end, scope_groups):
+    """Point records (submissions) of the participants inside the date range"""
+    return PointRecord.objects.filter(person__in=_participants(contest, scope_groups), record_date__range=(start, end))
+
+
+def contest_overview(contest, start_date=None, end_date=None, scope_groups=None):
     start, end = resolve_date_range(contest, start_date, end_date)
-    by_role = list(ContestPerson.objects.filter(contest=contest).values(role=F("contest_role"))
-                   .annotate(count=Count("id")).order_by("role"))
+    people = _people(ContestPerson.objects.filter(contest=contest), scope_groups)
+    by_role = list(people.values(role=F("contest_role")).annotate(count=Count("id")).order_by("role"))
     role_counts = {row["role"]: row["count"] for row in by_role}
     total_participants = role_counts.get(MEMBER, 0)
 
-    records = _participant_records(contest, start, end)
+    records = _participant_records(contest, start, end, scope_groups)
     totals = records.aggregate(
         submissions=Count("id"), points=Coalesce(Sum("point_total"), 0),
         active_last_7_days=Count("person_id", distinct=True, filter=Q(record_date__gte=end - timedelta(days=6))),
@@ -93,11 +104,13 @@ def contest_overview(contest, start_date=None, end_date=None):
     }
 
 
-def _with_stats(contest_persons, start, end):
+def _with_stats(contest_persons, start, end, scope_groups):
     """Annotates and prefetches what _member_json reports"""
     in_range = Q(contest_person_points__record_date__range=(start, end))
     memberships = (ContestPersonGroup.objects.filter(group_role=GROUP_MEMBER).select_related("group")
                    .order_by("group__name", "group_id"))
+    if scope_groups is not None:
+        memberships = memberships.filter(group__in=scope_groups)
     return (contest_persons.select_related("person")
             .prefetch_related(Prefetch("contestpersongroup_set", memberships, to_attr="memberships"))
             .annotate(
@@ -128,7 +141,7 @@ def _member_json(contest_person, ranks):
 
 
 def members_stats(contest, start_date=None, end_date=None, search=None, ordering=None, group_id=None, page=None,
-                  page_size=None):
+                  page_size=None, scope_groups=None):
     start, end = resolve_date_range(contest, start_date, end_date)
     ordering = ordering or "-total_points"
     field = ordering.removeprefix("-")
@@ -144,9 +157,10 @@ def members_stats(contest, start_date=None, end_date=None, search=None, ordering
     if page < 1 or page_size < 1:
         raise ParseError(gettext("page and page_size must be positive integers"))
 
-    participants = _participants(contest)
+    participants = _participants(contest, scope_groups)
     if group_id:
-        group = get_object_or_404(Group, id=group_id, contest=contest)
+        groups = Group.objects.filter(contest=contest) if scope_groups is None else scope_groups
+        group = get_object_or_404(groups, id=group_id)
         participants = participants.filter(id__in=ContestPersonGroup.objects.filter(
             group=group, group_role=GROUP_MEMBER).values("contest_person_id"))
     # same semantics as DRF's SearchFilter: every term has to match one of the name fields
@@ -155,9 +169,10 @@ def members_stats(contest, start_date=None, end_date=None, search=None, ordering
                                           | Q(person__last_name__icontains=term))
 
     offset = (page - 1) * page_size
-    rows = _with_stats(participants, start, end).order_by(key, "person__username", "id")[offset:offset + page_size]
+    ordered = _with_stats(participants, start, end, scope_groups).order_by(key, "person__username", "id")
     ranks = _ranks(contest, start, end)
-    return {"count": participants.count(), "results": [_member_json(row, ranks) for row in rows]}
+    return {"count": participants.count(),
+            "results": [_member_json(row, ranks) for row in ordered[offset:offset + page_size]]}
 
 
 def _criteria(contest):
@@ -166,9 +181,10 @@ def _criteria(contest):
             .order_by("section__position", "section__label", "order_in_section", "label"))
 
 
-def member_detail_stats(contest, member_id, start_date=None, end_date=None):
+def member_detail_stats(contest, member_id, start_date=None, end_date=None, scope_groups=None):
     start, end = resolve_date_range(contest, start_date, end_date)
-    member = get_object_or_404(_with_stats(ContestPerson.objects.filter(contest=contest), start, end), id=member_id)
+    members = _people(ContestPerson.objects.filter(contest=contest), scope_groups)
+    member = get_object_or_404(_with_stats(members, start, end, scope_groups), id=member_id)
 
     records = PointRecord.objects.filter(person=member, record_date__range=(start, end))
     per_criterion = {row["contest_criterion_id"]: row for row in records.values("contest_criterion_id").annotate(
@@ -186,10 +202,10 @@ def member_detail_stats(contest, member_id, start_date=None, end_date=None):
     }
 
 
-def criteria_stats(contest, start_date=None, end_date=None):
+def criteria_stats(contest, start_date=None, end_date=None, scope_groups=None):
     start, end = resolve_date_range(contest, start_date, end_date)
-    total_participants = _participants(contest).count()
-    stats = {row["contest_criterion_id"]: row for row in _participant_records(contest, start, end)
+    total_participants = _participants(contest, scope_groups).count()
+    stats = {row["contest_criterion_id"]: row for row in _participant_records(contest, start, end, scope_groups)
              .values("contest_criterion_id").annotate(submissions=Count("id"), points=Sum("point_total"),
                                                       participants=Count("person_id", distinct=True))}
     result = []
@@ -205,7 +221,7 @@ def criteria_stats(contest, start_date=None, end_date=None):
     return result
 
 
-def groups_stats(contest, start_date=None, end_date=None):
+def groups_stats(contest, start_date=None, end_date=None, scope_groups=None):
     start, end = resolve_date_range(contest, start_date, end_date)
     # only participants in the group as members count, like models_helper.get_group_leaderboard
     member_of_group = Q(contestpersongroup__group_role=GROUP_MEMBER,
@@ -217,16 +233,19 @@ def groups_stats(contest, start_date=None, end_date=None):
         total_points=Coalesce(Sum(points + "__point_total", filter=in_range), 0),
         submissions_count=Count(points, filter=in_range))
         .annotate(rank=Window(Rank(), order_by=F("total_points").desc())).order_by("rank", "name", "id"))
+    # filtered after the query: the ranks are among all the groups of the contest
+    visible = None if scope_groups is None else set(scope_groups.values_list("id", flat=True))
     return [{"id": str(group.id), "name": group.name, "members_count": group.participants_count,
              "total_points": group.total_points,
              "average_points_per_member": _round(group.total_points, group.participants_count),
-             "submissions_count": group.submissions_count, "rank": group.rank} for group in groups]
+             "submissions_count": group.submissions_count, "rank": group.rank}
+            for group in groups if visible is None or group.id in visible]
 
 
-def countries_stats(contest, start_date=None, end_date=None):
+def countries_stats(contest, start_date=None, end_date=None, scope_groups=None):
     start, end = resolve_date_range(contest, start_date, end_date)
     in_range = Q(contest_person_points__record_date__range=(start, end))
-    return list(_participants(contest).values(country=F("person__country"))
+    return list(_participants(contest, scope_groups).values(country=F("person__country"))
                 .annotate(members_count=Count("id", distinct=True),
                           total_points=Coalesce(Sum("contest_person_points__point_total", filter=in_range), 0))
                 .order_by("-members_count", F("country").asc(nulls_last=True)))
