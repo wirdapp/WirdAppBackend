@@ -13,6 +13,10 @@ msgstr ""
 "Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 "
 "&& n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5;\n"
 
+#: admin_panel/serializers.py
+msgid "at least 2 options are needed, one of them with positive points"
+msgstr "يلزم خياران على الأقل، أحدهما بنقاط موجبة"
+
 #: WirdBackend/settings/settings.py:220
 msgid "Arabic"
 msgstr ""

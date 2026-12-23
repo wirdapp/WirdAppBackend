@@ -67,16 +67,27 @@ class MultiCheckboxCriterion(ContestCriterion):
     options = models.JSONField()
     partial_points = models.BooleanField(default=False)
 
-    @cached_property
+    @property
     def maximum_possible_points(self):
         if self.partial_points:
-            return sum(op["is_correct"] for op in self.options) * self.points
-        else:
-            return self.points
+            return sum(max(0, option["points"]) for option in self.options)
+        return self.points  # all or nothing
+
+    def save(self, *args, **kwargs):
+        self.points = self.maximum_possible_points
+        super().save(*args, **kwargs)
 
 
 class RadioCriterion(ContestCriterion):
     options = models.JSONField()
+
+    @property
+    def maximum_possible_points(self):
+        return max([0, *(option["points"] for option in self.options)])
+
+    def save(self, *args, **kwargs):
+        self.points = self.maximum_possible_points
+        super().save(*args, **kwargs)
 
 
 # None

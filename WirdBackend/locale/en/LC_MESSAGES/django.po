@@ -12,6 +12,10 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: admin_panel/serializers.py
+msgid "at least 2 options are needed, one of them with positive points"
+msgstr "at least 2 options are needed, one of them with positive points"
+
 #: WirdBackend/settings/settings.py:220
 msgid "Arabic"
 msgstr ""

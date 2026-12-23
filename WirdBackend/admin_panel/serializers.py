@@ -1,3 +1,5 @@
+import uuid
+
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
@@ -52,12 +54,36 @@ class CheckboxCriterionSerializer(ContestCriterionSerializer):
         model = CheckboxCriterion
 
 
-class MultiCheckboxCriterionSerializer(ContestCriterionSerializer):
+class OptionSerializer(serializers.Serializer):
+    # member records store the chosen ids in CharField(max_length=200)
+    id = serializers.CharField(max_length=200, default=lambda: str(uuid.uuid4()))
+    label = serializers.CharField()
+    points = serializers.IntegerField(min_value=-1000, max_value=1000)
+
+    def validate(self, option):
+        return {**option, "is_correct": option["points"] > 0}
+
+
+class OptionsCriterionSerializer(ContestCriterionSerializer):
+    def validate_options(self, value):
+        serializer = OptionSerializer(data=value, many=True)
+        serializer.is_valid(raise_exception=True)
+        options = serializer.validated_data
+        if len({option["id"] for option in options}) != len(options):
+            raise ValidationError(gettext("option ids must be unique"))
+        # stored options that are sent back unchanged pass, so that older criteria stay editable
+        if options != getattr(self.instance, "options", None) and (
+                len(options) < 2 or not any(option["is_correct"] for option in options)):
+            raise ValidationError(_("at least 2 options are needed, one of them with positive points"))
+        return options
+
+
+class MultiCheckboxCriterionSerializer(OptionsCriterionSerializer):
     class Meta(ContestCriterionSerializer.Meta):
         model = MultiCheckboxCriterion
 
 
-class RadioCriterionSerializer(ContestCriterionSerializer):
+class RadioCriterionSerializer(OptionsCriterionSerializer):
     class Meta(ContestCriterionSerializer.Meta):
         model = RadioCriterion
 
