@@ -129,7 +129,8 @@ class ContestPersonGroupSerializer(serializers.ModelSerializer):
         data["group"] = self.context.get("group_id")
         username = data.pop("username", None)
         if username and username[0].strip() != '':
-            person_id = get_object_or_404(ContestPerson, person__username=username).id
+            contest = util_methods.get_current_contest(self.context['request'])
+            person_id = get_object_or_404(ContestPerson, person__username=username, contest=contest).id
             data["contest_person"] = person_id
         return super().to_internal_value(data)
 
