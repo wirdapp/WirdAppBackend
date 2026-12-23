@@ -8,6 +8,7 @@ services:
       - /var/www/html/wird_dev/static:/home/app/web/static
       - /var/www/html/wird_dev/media:/home/app/web/media
       - ./firebase-credentials.json:/home/app/web/firebase-credentials.json:ro
+      - ${GEOIP_HOST_DIR:-./geoip}:/home/app/web/geoip:ro
     ports:
       - "127.0.0.1:8200:8000"
     env_file:

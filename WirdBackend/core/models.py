@@ -21,7 +21,7 @@ class Contest(models.Model):
     contest_id = models.CharField(unique=True, max_length=20, default="", validators=[MinLengthValidator(6)])
     name = models.CharField(max_length=128, validators=[MinLengthValidator(4)], default='')
     description = models.CharField(max_length=500, blank=True)
-    country = models.CharField(default="", max_length=128)
+    country = models.CharField(default="", max_length=128)  # deprecated and unused: member country lives on Person.country
     show_standings = models.BooleanField(default=True)
     announcements = models.JSONField(default=dict)
     readonly_mode = models.BooleanField(default=False, help_text=gettext('readonly_mode'))
@@ -39,6 +39,8 @@ class Person(AbstractUser):
     profile_photo = ResizedImageField(size=[500, 500], upload_to=upload_location, blank=True)
     phone_number = models.CharField(max_length=15, validators=[integer_validator], default="0000000000", blank=True)
     timezone = models.CharField(max_length=30, default="UTC")
+    country = models.CharField(max_length=2, null=True, blank=True)  # ISO 3166-1 alpha-2 uppercase, null = unknown
+    last_login_ip = models.GenericIPAddressField(null=True, blank=True)
 
 
 class ContestPerson(models.Model):

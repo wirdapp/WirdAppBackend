@@ -71,7 +71,7 @@ class ContestPolymorphicCriterionSerializer(PolymorphicSerializer):
 class ContestPersonSerializer(AutoSetContestSerializer):
     person = serializers.PrimaryKeyRelatedField(queryset=Person.objects, write_only=True)
     person_info = PersonSerializer(source="person", read_only=True,
-                                   fields=["id", "username", "first_name", "last_name"])
+                                   fields=["id", "username", "first_name", "last_name", "country"])
     username = serializers.CharField(write_only=True, required=False)
 
     class Meta:

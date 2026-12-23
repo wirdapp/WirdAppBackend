@@ -2,7 +2,7 @@ from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount
 from rest_framework import serializers
 
-from core import util_methods
+from core import geo, util_methods
 from core.models import Person, Contest, ContestPerson
 from core.util_classes import DynamicFieldsCategorySerializer
 
@@ -12,8 +12,8 @@ class PersonSerializer(DynamicFieldsCategorySerializer):
     class Meta:
         model = Person
         fields = ['username', 'email', 'phone_number', 'first_name', 'last_name', "timezone",
-                  'profile_photo', "email_verified"]
-        read_only_fields = ['username']
+                  'profile_photo', "email_verified", "country"]
+        read_only_fields = ['username', 'country']
 
     def get_email_verified(self, person):
         return (
@@ -26,7 +26,7 @@ class ContestSerializer(DynamicFieldsCategorySerializer):
     person_contest_role = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
-        fields = "__all__"
+        exclude = ['country']  # deprecated, member countries live on Person.country
         model = Contest
 
     def get_person_contest_role(self, contest):
@@ -38,6 +38,10 @@ import auth_kit.serializers as auth_kit_serializers  # keep it here to avoid cir
 
 
 class CustomRegisterSerializer(auth_kit_serializers.RegisterSerializer):
+    def custom_signup(self, request, user):
+        geo.set_signup_geo(user, request)
+        user.save(update_fields=['country', 'last_login_ip'])
+
     def validate_email(self, email):
         from allauth.account.adapter import get_adapter
         email = get_adapter().clean_email(email)

@@ -200,11 +200,15 @@ AUTH_KIT = {
     'SOCIAL_LOGIN_AUTH_TYPE': 'code',
     'REGISTER_SERIALIZER': 'core.serializers.CustomRegisterSerializer',
     'USER_SERIALIZER': 'core.serializers.PersonSerializer',
+    'LOGIN_VIEW': 'core.auth_views.LoginView',
+    'SOCIAL_LOGIN_VIEW': 'core.auth_views.SocialLoginView',
     'USE_AUTH_COOKIE': False,
     'SOCIAL_LOGIN_CALLBACK_URL_GENERATOR': 'core.util_methods.get_social_callback_url',
 }
 
 # Social account providers
+SOCIALACCOUNT_ADAPTER = 'core.auth_views.SocialAccountAdapter'
+
 SOCIALACCOUNT_PROVIDERS = {
     'google': {
         'SCOPE': ['profile', 'email'],
@@ -287,6 +291,9 @@ ACCOUNT_SIGNUP_REDIRECT_URL = "/"
 
 # Firebase
 FIREBASE_CREDENTIALS_PATH = os.environ.get('FIREBASE_CREDENTIALS_PATH', 'firebase_credentials.json')
+
+# GeoLite2 database for the member country, provided by the server owner (not part of the repository)
+GEOIP_PATH = os.environ.get('GEOIP_DB_PATH', os.path.join(BASE_DIR, 'geoip', 'GeoLite2-Country.mmdb'))
 
 # Django-Q task queue
 Q_CLUSTER = {
