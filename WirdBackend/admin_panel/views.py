@@ -1,5 +1,6 @@
 from core import models_helper
-from core.permissions import IsGroupAdmin, IsContestOwner
+from core.models import Contest
+from core.permissions import IsGroupAdmin, IsContestOwner, EmailVerified
 from core.serializers import ContestSerializer
 from core.util_classes import CustomPermissionsMixin, MyPageNumberPagination, BulkCreateModelMixin
 from django_filters.rest_framework import DjangoFilterBackend
@@ -8,6 +9,8 @@ from rest_framework import generics
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.views import APIView
+from . import duplication
 from .serializers import *
 from django.utils.translation import gettext
 
@@ -20,10 +23,30 @@ class ContestView(generics.RetrieveUpdateDestroyAPIView):
         return util_methods.get_current_contest(self.request)
 
 
+class DuplicateContestView(APIView):
+    """Copy the contest's sections and criteria into a new contest, with the given join code, owned by the caller.
+
+    Owner of the source contest only (not super admins), with a verified email like for creating a contest."""
+    permission_classes = [IsContestOwner, EmailVerified]
+
+    def post(self, request, *args, **kwargs):
+        source = util_methods.get_current_contest(request)
+        # Validated like a contest creation; a missing code is sent as "" so that it is a field error
+        data = {"contest_id": request.data.get("contest_id", ""),
+                "name": duplication.copy_name(Contest, "name", source.name),
+                "start_date": source.start_date,
+                "end_date": source.end_date}
+        serializer = ContestSerializer(data=data, fields=[*data, "id", "contest_photo", "person_contest_role"],
+                                       context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        duplication.duplicate_contest(source, serializer, request.user)
+        return Response(serializer.data, status=201)
+
+
 class SectionView(CustomPermissionsMixin, viewsets.ModelViewSet):
     serializer_class = SectionSerializer
     admin_allowed_methods = ['list', 'retrieve']
-    super_admin_allowed_methods = ["create", "update", "partial_update", "destroy", "update_order"]
+    super_admin_allowed_methods = ["create", "update", "partial_update", "destroy", "update_order", "duplicate"]
 
     def get_queryset(self):
         contest = util_methods.get_current_contest(self.request)
@@ -36,10 +59,15 @@ class SectionView(CustomPermissionsMixin, viewsets.ModelViewSet):
         no_of_updates = Section.objects.bulk_update(section_updates, fields=['position'])
         return Response(f"{gettext('updated the order of sections successfully')} {no_of_updates}")
 
+    @action(detail=True, methods=["post"])
+    def duplicate(self, request, *args, **kwargs):
+        copied = duplication.duplicate_section(self.get_object())
+        return Response(self.get_serializer(copied).data, status=201)
+
 
 class ContestCriterionView(CustomPermissionsMixin, viewsets.ModelViewSet):
     admin_allowed_methods = ['list', 'retrieve']
-    super_admin_allowed_methods = ['create', "update", "partial_update", "destroy", "update_order"]
+    super_admin_allowed_methods = ['create', "update", "partial_update", "destroy", "update_order", "duplicate"]
     serializer_class = ContestPolymorphicCriterionSerializer
 
     def get_queryset(self):
@@ -53,6 +81,11 @@ class ContestCriterionView(CustomPermissionsMixin, viewsets.ModelViewSet):
                             for criterion in criteria_data]
         no_of_updates = ContestCriterion.objects.bulk_update(criteria_updates, fields=['order_in_section'])
         return Response(f"{gettext('updated the order of criteria successfully')} {no_of_updates}")
+
+    @action(detail=True, methods=["post"])
+    def duplicate(self, request, *args, **kwargs):
+        copied = duplication.duplicate_criterion(self.get_object())
+        return Response(self.get_serializer(copied).data, status=201)
 
 
 class GroupView(CustomPermissionsMixin, viewsets.ModelViewSet):

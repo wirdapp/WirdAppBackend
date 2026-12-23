@@ -311,6 +311,10 @@ msgstr "If you didn't request this email, you can safely ignore it."
 msgid "Username Reset Email"
 msgstr ""
 
+#: admin_panel/duplication.py:17
+msgid "copy_suffix"
+msgstr "(copy)"
+
 #~ msgid "validation_member_range_requires_both_bounds"
 #~ msgstr ""
 #~ "Both members_from and members_to must be provided for a member range."
