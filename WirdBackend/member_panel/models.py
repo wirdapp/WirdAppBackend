@@ -4,12 +4,8 @@ import uuid
 from django.db import models
 from django.contrib.postgres import fields
 from polymorphic.models import PolymorphicModel
-from admin_panel.models import ContestCriterion
+from admin_panel.models import ContestCriterion, NON_POLYMORPHIC_CASCADE
 from core.models import ContestPerson
-
-
-def NON_POLYMORPHIC_CASCADE(collector, field, sub_objs, using):
-    return models.CASCADE(collector, field, sub_objs.non_polymorphic(), using)
 
 
 class PointRecord(PolymorphicModel):
