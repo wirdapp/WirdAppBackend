@@ -119,6 +119,18 @@ msgstr "A recent export job was found."
 msgid "export_job_created"
 msgstr "Export job created successfully. Come back later to download the file."
 
+#: ai_assistant/views.py
+msgid "The AI assistant is not configured on this server"
+msgstr "The AI assistant is not configured on this server"
+
+#: ai_assistant/views.py
+msgid "The daily limit of AI messages of this contest is reached"
+msgstr "The daily limit of AI messages of this contest is reached"
+
+#: ai_assistant/views.py
+msgid "The AI assistant could not answer, please try again"
+msgstr "The AI assistant could not answer, please try again"
+
 #: core/models.py:27
 msgid "readonly_mode"
 msgstr "In the Read Only mode members can't score points, they can only see it"

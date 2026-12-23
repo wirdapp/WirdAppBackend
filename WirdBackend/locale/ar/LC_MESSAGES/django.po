@@ -120,6 +120,18 @@ msgstr "تم العثور على مهمة تصدير حديثة بنفس نطا�
 msgid "export_job_created"
 msgstr "تم إنشاء مهمة التصدير بنجاح. يُرجى العودة لاحقًا لتنزيل الملف."
 
+#: ai_assistant/views.py
+msgid "The AI assistant is not configured on this server"
+msgstr "المساعد الذكي غير مُعد على هذا الخادم"
+
+#: ai_assistant/views.py
+msgid "The daily limit of AI messages of this contest is reached"
+msgstr "انتهى الحد اليومي لرسائل المساعد الذكي في هذه المسابقة"
+
+#: ai_assistant/views.py
+msgid "The AI assistant could not answer, please try again"
+msgstr "لم يتمكن المساعد الذكي من الإجابة، يُرجى المحاولة مرة أخرى"
+
 #: core/models.py:27
 msgid "readonly_mode"
 msgstr ""

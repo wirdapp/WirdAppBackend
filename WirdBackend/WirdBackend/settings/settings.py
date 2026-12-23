@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     'cachalot',
     'notifications',
     'django_q',
+    'ai_assistant',
 ]
 
 # Base middleware
@@ -294,6 +295,11 @@ FIREBASE_CREDENTIALS_PATH = os.environ.get('FIREBASE_CREDENTIALS_PATH', 'firebas
 
 # GeoLite2 database for the member country, provided by the server owner (not part of the repository)
 GEOIP_PATH = os.environ.get('GEOIP_DB_PATH', os.path.join(BASE_DIR, 'geoip', 'GeoLite2-Country.mmdb'))
+
+# AI chat assistant (OpenAI). Without OPENAI_API_KEY it is disabled.
+OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY', '')
+OPENAI_MODEL = os.environ.get('OPENAI_MODEL', 'gpt-6-luna')
+AI_DAILY_MESSAGE_LIMIT = int(os.environ.get('AI_DAILY_MESSAGE_LIMIT', 10))  # user messages per contest per UTC day
 
 # Django-Q task queue
 Q_CLUSTER = {

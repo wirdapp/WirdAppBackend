@@ -28,4 +28,5 @@ urlpatterns = [
     path('stats/criteria/', stats_views.CriteriaStatsView.as_view(), name='stats_criteria'),
     path('stats/groups/', stats_views.GroupsStatsView.as_view(), name='stats_groups'),
     path('stats/countries/', stats_views.CountriesStatsView.as_view(), name='stats_countries'),
+    path('ai/', include('ai_assistant.urls')),
 ]

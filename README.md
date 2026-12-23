@@ -20,3 +20,18 @@ and the country stays empty.
 
 For members without a country, the Django admin (`ENABLE_ADMIN=true`) has the Persons action "Assign country from last
 login IP (GeoLite database)", which only fills empty countries.
+
+## AI assistant
+
+Contest owners and super admins can ask a read-only analytics assistant (OpenAI, function calling over the contest
+stats) at `/admin_panel/<contest_id>/ai/`. The conversation is shared per contest.
+
+| Env var | Purpose | Default |
+| --- | --- | --- |
+| `OPENAI_API_KEY` | Without it the chat answers 503 and `usage/` reports `enabled: false` | unset |
+| `OPENAI_MODEL` | Model of the Chat Completions API | `gpt-6-luna` |
+| `AI_DAILY_MESSAGE_LIMIT` | User messages per contest per UTC day | `10` |
+
+Privacy: usernames, names, country codes, points, group and criterion labels of the contest are sent to OpenAI (with
+`store=False`), never emails, phone numbers, IP addresses or photos. The OpenAI SDK logs request bodies at DEBUG level:
+do not run production with `LOGGING_LEVEL=DEBUG`.
