@@ -5,28 +5,33 @@ services:
     image: wird_back:latest
     command: ./start-server.sh development
     volumes:
-      - /var/www/html/wird_dev/static:/home/app/web/staticfiles
-      - /var/www/html/wird_dev/media:/home/app/web/mediafiles
+      - /var/www/html/wird_dev/static:/home/app/web/static
+      - /var/www/html/wird_dev/media:/home/app/web/media
       - ./firebase-credentials.json:/home/app/web/firebase-credentials.json:ro
     ports:
-      - "8300:8000"
+      - "127.0.0.1:8200:8000"
     env_file:
-      - backend_dev_vars.env
+      - backend_vars.env
     depends_on:
       - db
       - redis
     networks:
       - network
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:8000/health/" ]
+      test: [ "CMD", "python", "-c", "import urllib.request as u;u.urlopen(u.Request('http://localhost:8000/health/',headers={'X-Forwarded-Proto':'https'}))" ]
       interval: 120s
       timeout: 10s
       retries: 3
       start_period: 10s
 
   qcluster:
-    image: wird_back:prod
+    image: wird_back:latest
     command: python manage.py qcluster
     volumes:
       - ./firebase-credentials.json:/home/app/web/firebase-credentials.json:ro
@@ -38,13 +43,18 @@ services:
     networks:
       - network
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   db:
     image: postgres:18-alpine
     volumes:
       - db_data:/var/lib/postgresql/data/
     env_file:
-      - db_dev_vars.env
+      - db_vars.env
     networks:
       - network
     restart: unless-stopped
