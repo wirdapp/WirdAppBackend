@@ -29,6 +29,8 @@ class PointRecordSerializer(serializers.ModelSerializer):
             return validated_data["contest_criterion"]
         elif self.partial and self.instance:
             return self.instance.contest_criterion
+        elif "contest_criterion" not in self.initial_data:
+            raise ValidationError(gettext("contest_criterion is required"))
         else:
             return self.fields["contest_criterion"].to_internal_value(self.initial_data["contest_criterion"])
 
@@ -68,7 +70,10 @@ class PointRecordSerializer(serializers.ModelSerializer):
         return super(PointRecordSerializer, self).create(validated_data)
 
     def update(self, record, validated_data):
-        self.calculate_points(validated_data)
+        # Fields missing from the body keep their stored value when the points are recalculated.
+        values = {**record.__dict__, **validated_data}
+        self.calculate_points(values)
+        validated_data['point_total'] = values['point_total']
         return super(PointRecordSerializer, self).update(record, validated_data)
 
     def calculate_points(self, validated_data):

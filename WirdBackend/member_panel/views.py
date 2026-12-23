@@ -1,4 +1,5 @@
 import datetime
+from collections.abc import Mapping
 from gettext import gettext
 
 from rest_framework import views
@@ -35,6 +36,22 @@ class MemberPointRecordViewSet(CustomPermissionsMixin, BulkCreateModelMixin, Bul
         context['record_date'] = self.kwargs["date"]
         context['person'] = util_methods.get_current_contest_person(self.request).id
         return context
+
+    def get_serializer(self, *args, **kwargs):
+        # On update, silently ignore the body's criterion and type: a record can never be moved or retyped.
+        instance = args[0] if args else None
+        data = kwargs.get('data')
+        if isinstance(instance, PointRecord) and isinstance(data, Mapping):
+            data = data.copy()
+            data['contest_criterion'] = str(instance.contest_criterion_id)
+            data['resourcetype'] = instance._meta.object_name
+            kwargs['data'] = data
+        return super().get_serializer(*args, **kwargs)
+
+    def perform_destroy(self, instance):
+        # An empty partial update runs the same readonly-contest and recording-window checks as PATCH.
+        self.get_serializer(instance, data={}, partial=True).is_valid(raise_exception=True)
+        instance.delete()
 
     @action(detail=False, methods=['patch', 'put'])
     def bulk_update(self, request, *args, **kwargs):
