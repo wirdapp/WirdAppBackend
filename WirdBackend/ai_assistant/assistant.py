@@ -197,15 +197,23 @@ def answer(contest, context):
     return text, proposal
 
 
+def _day_start():
+    return timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)  # now() is in UTC
+
+
+def counted_messages():
+    """The stored user messages that take up today's quota (UTC day)"""
+    return AIChatMessage.objects.filter(role=AIChatMessage.Role.USER, counts_toward_quota=True,
+                                        created_at__gte=_day_start())
+
+
 def usage(contest):
-    """The daily quota of the contest (UTC day), counted from the stored user messages"""
-    day_start = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)  # now() is in UTC
+    """The daily quota of the contest, counted from the stored user messages"""
     with cachalot_disabled():  # the quota must never be answered from a cache
-        used = AIChatMessage.objects.filter(contest=contest, role=AIChatMessage.Role.USER,
-                                            created_at__gte=day_start).count()
+        used = counted_messages().filter(contest=contest).count()
     limit = settings.AI_DAILY_MESSAGE_LIMIT
     return {"used": used, "limit": limit, "remaining": max(limit - used, 0),
-            "resets_at": day_start + timedelta(days=1), "enabled": bool(settings.OPENAI_API_KEY)}
+            "resets_at": _day_start() + timedelta(days=1), "enabled": bool(settings.OPENAI_API_KEY)}
 
 
 def take_slot(contest, person, content):
