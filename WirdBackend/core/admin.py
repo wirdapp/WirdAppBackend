@@ -3,6 +3,7 @@ from django.contrib.gis.geoip2 import GeoIP2
 from django.utils.translation import gettext_lazy as _
 
 # Register your models here.
+from ai_assistant import assistant
 from core import geo
 from core.models import *
 
@@ -31,5 +32,21 @@ class PersonAdmin(admin.ModelAdmin):
         self.message_user(request, _('Assigned a country to %(count)d persons.') % {'count': len(persons)})
 
 
-admin.site.register(Contest)
+@admin.register(Contest)
+class ContestAdmin(admin.ModelAdmin):
+    list_display = ('__str__', 'ai_used_today')
+    search_fields = ('name', 'contest_id')
+    actions = ['reset_ai_quota']
+
+    @admin.display(description=_('AI messages used today'))
+    def ai_used_today(self, contest):
+        quota = assistant.usage(contest)
+        return f"{quota['used']} / {quota['limit']}"
+
+    @admin.action(description=_("Reset today's AI quota"), permissions=['change'])
+    def reset_ai_quota(self, request, queryset):
+        assistant.counted_messages().filter(contest__in=queryset).update(counts_toward_quota=False)
+        self.message_user(request, _("Today's AI quota was reset."))
+
+
 admin.site.register(ContestPerson)

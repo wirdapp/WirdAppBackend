@@ -18,6 +18,7 @@ class AIChatMessage(models.Model):
     content = models.TextField()
     proposal = models.JSONField(null=True, blank=True)  # structured proposal of an assistant message, null when none
     created_at = models.DateTimeField(auto_now_add=True)
+    counts_toward_quota = models.BooleanField(db_default=True)  # the admin clears it to reset the daily quota
 
     class Meta:
         indexes = [models.Index(fields=['contest', 'created_at'])]

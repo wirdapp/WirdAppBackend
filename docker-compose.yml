@@ -9,6 +9,7 @@ services:
       - /var/www/html/wird_app/media:/home/app/web/media
       - ./firebase-credentials.json:/home/app/web/firebase-credentials.json:ro
       - ${GEOIP_HOST_DIR:-./geoip}:/home/app/web/geoip:ro
+      - ./logs/backend:/var/log/wird_app
     ports:
       - "127.0.0.1:8300:8000"
     env_file:
@@ -36,6 +37,7 @@ services:
     command: python manage.py qcluster
     volumes:
       - ./firebase-credentials.json:/home/app/web/firebase-credentials.json:ro
+      - ./logs/qcluster:/var/log/wird_app
     env_file:
       - backend_vars.env
     depends_on:
@@ -60,6 +62,25 @@ services:
       - network
     restart: unless-stopped
     shm_size: 256mb
+
+  db-backup:
+    image: prodrigestivill/postgres-backup-local:18-alpine
+    env_file:
+      - db_vars.env
+    environment:
+      POSTGRES_HOST: db
+      SCHEDULE: "@daily"
+      BACKUP_KEEP_DAYS: 14
+      BACKUP_KEEP_WEEKS: 8
+      BACKUP_KEEP_MONTHS: 6
+      TZ: Asia/Amman
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      - db
+    networks:
+      - network
+    restart: unless-stopped
 
   redis:
     image: redis:7.0.2-alpine

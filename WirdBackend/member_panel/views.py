@@ -1,5 +1,6 @@
 import datetime
 from collections.abc import Mapping
+import logging
 from gettext import gettext
 
 from django.db.models import Sum
@@ -21,6 +22,9 @@ from member_panel.serializers import PolymorphicPointRecordSerializer
 from drf_spectacular.utils import extend_schema, inline_serializer
 from member_panel.api_schemas import announcements_api_response, leaderboard_api_response, UserResultsViewAPISchema
 
+logger = logging.getLogger('django')
+
+
 class MemberPointRecordViewSet(CustomPermissionsMixin, BulkCreateModelMixin, BulkUpdateModelMixin,
                                viewsets.ModelViewSet):
     member_allowed_methods = ['list', 'retrieve', 'create', 'update', 'partial_update', 'destroy', 'bulk_update']
@@ -30,6 +34,16 @@ class MemberPointRecordViewSet(CustomPermissionsMixin, BulkCreateModelMixin, Bul
         person = get_current_contest_person(self.request)
         date = self.kwargs.get("date")
         return PointRecord.objects.filter(person__id=person.id, record_date=date)
+
+    def handle_exception(self, exc):
+        # Temporary: find out why recording points fails. user_input is left out on purpose.
+        data = self.request.data
+        items = data if isinstance(data, list) else [data]
+        sent = [{k: v for k, v in item.items() if k != 'user_input'} if hasattr(item, 'items') else item
+                for item in items]
+        logger.warning("PointRecordDebug %s %s user=%s error=%s sent=%s", self.request.method,
+                       self.request.path, self.request.user.pk, getattr(exc, 'detail', exc), str(sent)[:1000])
+        return super().handle_exception(exc)
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
