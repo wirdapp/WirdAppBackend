@@ -61,6 +61,25 @@ services:
     restart: unless-stopped
     shm_size: 256mb
 
+  db-backup:
+    image: prodrigestivill/postgres-backup-local:18-alpine
+    env_file:
+      - db_vars.env
+    environment:
+      POSTGRES_HOST: db
+      SCHEDULE: "@daily"
+      BACKUP_KEEP_DAYS: 14
+      BACKUP_KEEP_WEEKS: 8
+      BACKUP_KEEP_MONTHS: 6
+      TZ: Asia/Amman
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      - db
+    networks:
+      - network
+    restart: unless-stopped
+
   redis:
     image: redis:7.0.2-alpine
     command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
