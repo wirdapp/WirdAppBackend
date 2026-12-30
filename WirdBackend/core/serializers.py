@@ -26,7 +26,7 @@ class ContestSerializer(DynamicFieldsCategorySerializer):
     person_contest_role = serializers.SerializerMethodField(read_only=True)
 
     class Meta:
-        exclude = ['country']  # deprecated, member countries live on Person.country
+        fields = "__all__"
         model = Contest
 
     def get_person_contest_role(self, contest):
