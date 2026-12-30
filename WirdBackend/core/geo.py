@@ -14,10 +14,15 @@ def get_client_ip(request):
         return None
 
 
+def recognized_country(code):
+    """We don't recognise Israel as a country: its IPs count as Palestine"""
+    return 'PS' if code == 'IL' else code
+
+
 def lookup_country(ip, database=None):
     """ISO alpha-2 code of the IP, None when it is unknown or there is no database"""
     try:
-        return (database or GeoIP2()).country_code(ip)
+        return recognized_country((database or GeoIP2()).country_code(ip))
     except Exception:
         return None
 
@@ -28,4 +33,4 @@ def set_signup_geo(person, request):
     country = request.headers.get('CF-IPCountry', '').upper()
     if len(country) != 2 or not country.isalpha() or country == 'XX':  # XX is Cloudflare's "unknown"
         country = lookup_country(person.last_login_ip)
-    person.country = country
+    person.country = recognized_country(country)
